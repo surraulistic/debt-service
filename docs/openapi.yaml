@@ -1,0 +1,1090 @@
+openapi: 3.0.3
+info:
+  title: Ladno REST API
+  version: 0.1.0
+  description: |
+    Черновик контракта REST API для сервиса учета долгов Ladno (веб и Android).
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local dev
+  - url: http://91.231.219.132/api/v1
+    description: Test server
+
+tags:
+  - name: Auth
+  - name: Me
+  - name: Debts
+  - name: Repayments
+  - name: Notifications
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: validation_error
+        message:
+          type: string
+          example: Некорректные входные данные
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: amount
+              reason:
+                type: string
+                example: Сумма должна быть больше 0
+
+    UserPublic:
+      type: object
+      required: [id, name, email, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: Александр
+        email:
+          type: string
+          format: email
+          example: alex@example.com
+        created_at:
+          type: string
+          format: date-time
+
+    AuthTokensResponse:
+      type: object
+      required: [access_token, refresh_token, token_type, user]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+          enum: [bearer]
+          example: bearer
+        user:
+          $ref: '#/components/schemas/UserPublic'
+
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Александр
+        email:
+          type: string
+          format: email
+          example: alex@example.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Минимум 8 символов, буквы и цифры
+          example: Password123
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: alex@example.com
+        password:
+          type: string
+          example: Password123
+
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    PasswordResetRequestBody:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          example: alex@example.com
+
+    PasswordResetRequestResponse:
+      type: object
+      required: [message, retry_after_seconds]
+      properties:
+        message:
+          type: string
+          example: Если аккаунт с такой почтой существует, ссылка для сброса отправлена
+        retry_after_seconds:
+          type: integer
+          example: 60
+
+    PasswordResetConfirmBody:
+      type: object
+      required: [token, new_password]
+      properties:
+        token:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    PasswordChangeBody:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    UserSettings:
+      type: object
+      required:
+        - theme
+        - due_reminders_enabled
+        - remind_days_before
+        - remind_time
+        - push_enabled
+        - email_enabled
+        - quiet_hours_enabled
+        - quiet_hours_start
+        - quiet_hours_end
+        - timezone
+      properties:
+        theme:
+          type: string
+          enum: [light, dark, system]
+          example: system
+        due_reminders_enabled:
+          type: boolean
+          example: true
+        remind_days_before:
+          type: array
+          items:
+            type: integer
+            enum: [0, 1, 2, 3, 7, 14, 30]
+          example: [1, 0]
+        remind_time:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+          example: "09:00"
+        push_enabled:
+          type: boolean
+          example: true
+        email_enabled:
+          type: boolean
+          example: false
+        quiet_hours_enabled:
+          type: boolean
+          example: true
+        quiet_hours_start:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+          example: "22:00"
+        quiet_hours_end:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+          example: "09:00"
+        timezone:
+          type: string
+          example: Europe/Moscow
+
+    UserSettingsPatch:
+      type: object
+      properties:
+        theme:
+          type: string
+          enum: [light, dark, system]
+        due_reminders_enabled:
+          type: boolean
+        remind_days_before:
+          type: array
+          items:
+            type: integer
+            enum: [0, 1, 2, 3, 7, 14, 30]
+        remind_time:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+        push_enabled:
+          type: boolean
+        email_enabled:
+          type: boolean
+        quiet_hours_enabled:
+          type: boolean
+        quiet_hours_start:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+        quiet_hours_end:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+        timezone:
+          type: string
+
+    DebtDirection:
+      type: string
+      enum: [i_owe, owed_to_me]
+      description: i_owe (Я должен) / owed_to_me (Мне должны)
+
+    DebtComputedStatus:
+      type: string
+      enum: [active, overdue, closed]
+
+    Debt:
+      type: object
+      required:
+        - id
+        - direction
+        - counterparty_name
+        - initial_amount
+        - remaining_amount
+        - repaid_amount
+        - status
+        - overdue_days
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 12
+        direction:
+          $ref: '#/components/schemas/DebtDirection'
+        counterparty_name:
+          type: string
+          example: Артур
+        initial_amount:
+          type: string
+          example: "3400.00"
+        remaining_amount:
+          type: string
+          example: "3400.00"
+        repaid_amount:
+          type: string
+          example: "0.00"
+        due_date:
+          type: string
+          format: date
+          nullable: true
+          example: "2026-11-28"
+        comment:
+          type: string
+          nullable: true
+          example: Взял на Пасху
+        status:
+          $ref: '#/components/schemas/DebtComputedStatus'
+        overdue_days:
+          type: integer
+          example: 3
+        remind_enabled:
+          type: boolean
+          nullable: true
+          example: true
+        remind_days_before:
+          type: array
+          nullable: true
+          items:
+            type: integer
+          example: [1]
+        remind_time:
+          type: string
+          nullable: true
+          example: "09:00"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    DebtCreate:
+      type: object
+      required: [direction, counterparty_name, amount]
+      properties:
+        direction:
+          $ref: '#/components/schemas/DebtDirection'
+        counterparty_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Мария Волкова
+        amount:
+          type: string
+          example: "2500.00"
+        due_date:
+          type: string
+          format: date
+          nullable: true
+          example: "2026-12-15"
+        comment:
+          type: string
+          nullable: true
+          example: За билеты на концерт
+        remind_enabled:
+          type: boolean
+          nullable: true
+          example: true
+        remind_days_before:
+          type: array
+          nullable: true
+          items:
+            type: integer
+          example: [1]
+        remind_time:
+          type: string
+          nullable: true
+          pattern: '^\d{2}:\d{2}$'
+          example: "09:00"
+
+    DebtPatch:
+      type: object
+      properties:
+        direction:
+          $ref: '#/components/schemas/DebtDirection'
+        counterparty_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        initial_amount:
+          type: string
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        comment:
+          type: string
+          nullable: true
+        remind_enabled:
+          type: boolean
+          nullable: true
+        remind_days_before:
+          type: array
+          nullable: true
+          items:
+            type: integer
+        remind_time:
+          type: string
+          nullable: true
+          pattern: '^\d{2}:\d{2}$'
+
+    DebtListResponse:
+      type: object
+      required: [total, items]
+      properties:
+        total:
+          type: integer
+          example: 3
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Debt'
+
+    DebtSummaryResponse:
+      type: object
+      required: [direction, total_remaining, active_count, overdue_count, closed_count]
+      properties:
+        direction:
+          $ref: '#/components/schemas/DebtDirection'
+        total_remaining:
+          type: string
+          example: "4500.00"
+        active_count:
+          type: integer
+          example: 3
+        overdue_count:
+          type: integer
+          example: 1
+        closed_count:
+          type: integer
+          example: 6
+
+    RepaymentCreate:
+      type: object
+      required: [repayment_date]
+      properties:
+        mode:
+          type: string
+          enum: [partial, full]
+          default: partial
+        amount:
+          type: string
+          nullable: true
+          example: "2000.00"
+        repayment_date:
+          type: string
+          format: date
+          example: "2026-12-01"
+        note:
+          type: string
+          nullable: true
+          example: Перевел на карту
+
+    Repayment:
+      type: object
+      required: [id, debt_id, amount, repayment_date, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 15
+        debt_id:
+          type: integer
+          format: int64
+          example: 12
+        amount:
+          type: string
+          example: "2000.00"
+        repayment_date:
+          type: string
+          format: date
+          example: "2026-12-01"
+        note:
+          type: string
+          nullable: true
+          example: Перевел на карту
+        created_at:
+          type: string
+          format: date-time
+
+    RepaymentResultResponse:
+      type: object
+      required: [repayment, debt]
+      properties:
+        repayment:
+          $ref: '#/components/schemas/Repayment'
+        debt:
+          $ref: '#/components/schemas/Debt'
+
+    DebtHistoryItem:
+      type: object
+      required: [id, kind, title, event_date, created_at]
+      properties:
+        id:
+          type: string
+          example: rep_15
+        kind:
+          type: string
+          enum: [debt_created, repayment, reminder_sent, overdue]
+        title:
+          type: string
+          example: Записан возврат
+        amount:
+          type: string
+          nullable: true
+          example: "2000.00"
+        note:
+          type: string
+          nullable: true
+          example: Перевел на карту
+        event_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+
+    DebtHistoryResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebtHistoryItem'
+
+    NotificationItem:
+      type: object
+      required: [id, debt_id, event_type, title, body, is_read, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 101
+        debt_id:
+          type: integer
+          format: int64
+          example: 12
+        event_type:
+          type: string
+          enum: [reminder_before, reminder_due, overdue, repayment_recorded]
+        title:
+          type: string
+          example: Пора вернуть Артуру
+        body:
+          type: string
+          example: 3 400 ₽ · срок истек 28 ноября. Запишите возврат, если уже рассчитались.
+        is_read:
+          type: boolean
+          example: false
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    NotificationsListResponse:
+      type: object
+      required: [unread_count, items]
+      properties:
+        unread_count:
+          type: integer
+          example: 2
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+
+    MarkNotificationsReadBody:
+      type: object
+      properties:
+        mark_all:
+          type: boolean
+          default: false
+        notification_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации полей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход в аккаунт
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          description: Неверная почта или пароль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Обновление пары токенов
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Новая пара токенов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          description: Недействительный или просроченный refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Выход из аккаунта и отзыв refresh-токена
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: Сессия завершена
+        '401':
+          description: Не авторизован
+
+  /auth/password/reset-request:
+    post:
+      tags: [Auth]
+      summary: Запрос письма со ссылкой для сброса пароля
+      description: Ответ одинаков для известного и неизвестного email. TTL токена 5 минут, повторный запрос через 60 секунд.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequestBody'
+      responses:
+        '200':
+          description: Запрос обработан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetRequestResponse'
+        '429':
+          description: Слишком частый повторный запрос
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/password/resets:
+    post:
+      tags: [Auth]
+      summary: Установка нового пароля по одноразовому токену
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmBody'
+      responses:
+        '200':
+          description: Пароль обновлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          description: Недействительный, истекший или использованный токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Пароль не соответствует требованиям
+
+  /auth/password/change:
+    post:
+      tags: [Auth]
+      summary: Смена пароля из настроек
+      description: После успешной смены все активные refresh-токены отзываются.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeBody'
+      responses:
+        '200':
+          description: Пароль изменен
+        '400':
+          description: Текущий пароль указан неверно
+        '401':
+          description: Не авторизован
+        '422':
+          description: Новый пароль не соответствует требованиям
+
+  /me:
+    get:
+      tags: [Me]
+      summary: Профиль текущего пользователя
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Данные пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '401':
+          description: Не авторизован
+
+  /me/settings:
+    get:
+      tags: [Me]
+      summary: Чтение настроек пользователя
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Текущие настройки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSettings'
+        '401':
+          description: Не авторизован
+    patch:
+      tags: [Me]
+      summary: Изменение настроек пользователя
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSettingsPatch'
+      responses:
+        '200':
+          description: Обновленные настройки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSettings'
+        '401':
+          description: Не авторизован
+        '422':
+          description: Некорректные значения настроек
+
+  /debts/summary:
+    get:
+      tags: [Debts]
+      summary: Сводка по выбранному направлению
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: direction
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/DebtDirection'
+      responses:
+        '200':
+          description: Сводка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebtSummaryResponse'
+        '401':
+          description: Не авторизован
+
+  /debts:
+    get:
+      tags: [Debts]
+      summary: Список долгов с поиском, фильтрацией и сортировкой
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: direction
+          in: query
+          schema:
+            $ref: '#/components/schemas/DebtDirection'
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [active, closed]
+            default: active
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, overdue, no_due_date, closed]
+        - name: search
+          in: query
+          description: Поиск без учета регистра по имени и комментарию
+          schema:
+            type: string
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [due_date_asc, due_date_desc, created_desc, amount_desc]
+            default: due_date_asc
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Список долгов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebtListResponse'
+        '401':
+          description: Не авторизован
+    post:
+      tags: [Debts]
+      summary: Создание долга
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtCreate'
+      responses:
+        '201':
+          description: Долг создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Debt'
+        '401':
+          description: Не авторизован
+        '422':
+          description: Некорректные данные
+
+  /debts/{debt_id}:
+    parameters:
+      - name: debt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [Debts]
+      summary: Карточка долга
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Детали долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Debt'
+        '401':
+          description: Не авторизован
+        '404':
+          description: Долг не найден
+    patch:
+      tags: [Debts]
+      summary: Редактирование долга
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebtPatch'
+      responses:
+        '200':
+          description: Обновленный долг
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Debt'
+        '400':
+          description: Некорректная сумма
+        '401':
+          description: Не авторизован
+        '404':
+          description: Долг не найден
+        '409':
+          description: Закрытый долг нельзя редактировать
+    delete:
+      tags: [Debts]
+      summary: Удаление долга
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Долг удален
+        '401':
+          description: Не авторизован
+        '404':
+          description: Долг не найден
+
+  /debts/{debt_id}/repayments:
+    parameters:
+      - name: debt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags: [Repayments]
+      summary: Запись частичного или полного возврата
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepaymentCreate'
+      responses:
+        '201':
+          description: Возврат записан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RepaymentResultResponse'
+        '400':
+          description: Сумма <= 0 или превышает текущий остаток
+        '401':
+          description: Не авторизован
+        '404':
+          description: Долг не найден
+        '409':
+          description: Долг уже закрыт
+
+  /debts/{debt_id}/history:
+    parameters:
+      - name: debt_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [Repayments]
+      summary: История событий и возвратов по долгу
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Хронологическая история
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebtHistoryResponse'
+        '401':
+          description: Не авторизован
+        '404':
+          description: Долг не найден
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Лента уведомлений
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: unread_only
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Список уведомлений
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationsListResponse'
+        '401':
+          description: Не авторизован
+
+  /notifications/read:
+    patch:
+      tags: [Notifications]
+      summary: Отметка уведомлений о прочтении
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkNotificationsReadBody'
+      responses:
+        '200':
+          description: Обновлено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated_count, unread_count]
+                properties:
+                  updated_count:
+                    type: integer
+                    example: 2
+                  unread_count:
+                    type: integer
+                    example: 0
+        '401':
+          description: Не авторизован
