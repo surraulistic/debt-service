@@ -69,7 +69,9 @@ CREATE TABLE debts (
             (status = 'active' AND remaining_amount > 0 AND closed_at IS NULL)
         ),
     CONSTRAINT chk_debts_remind_days_valid
-        CHECK (remind_days_before IS NULL OR remind_days_before <@ ARRAY[0, 1, 2, 3, 7, 14, 30]::SMALLINT[])
+        CHECK (remind_days_before IS NULL OR remind_days_before <@ ARRAY[0, 1, 2, 3, 7, 14, 30]::SMALLINT[]),
+    CONSTRAINT uq_debts_id_user
+        UNIQUE (id, user_id)
 );
 
 CREATE INDEX idx_debts_user_dir_status ON debts (user_id, direction, status);
@@ -92,7 +94,7 @@ CREATE INDEX idx_repayments_debt_date ON repayments (debt_id, repayment_date DES
 CREATE TABLE notifications (
     id         BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id    BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    debt_id    BIGINT       NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+    debt_id    BIGINT       NOT NULL,
     event_type VARCHAR(32)  NOT NULL,
     title      VARCHAR(200) NOT NULL,
     body       TEXT         NOT NULL,
@@ -101,6 +103,8 @@ CREATE TABLE notifications (
     dedup_key  VARCHAR(255) NOT NULL,
     created_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
 
+    CONSTRAINT fk_notifications_debt_owner
+        FOREIGN KEY (debt_id, user_id) REFERENCES debts (id, user_id) ON DELETE CASCADE,
     CONSTRAINT chk_notifications_event_type
         CHECK (event_type IN ('reminder_before', 'reminder_due', 'overdue', 'repayment_recorded')),
     CONSTRAINT chk_notifications_read_consistency

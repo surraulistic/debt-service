@@ -26,6 +26,7 @@
 - **Целостность:**
   - `CHECK`: при `status = 'closed'` обязательно `remaining_amount = 0` и `closed_at IS NOT NULL`; при `status = 'active'` обязательно `remaining_amount > 0` и `closed_at IS NULL`.
   - Состояние `overdue` в колонке `status` не хранится, а вычисляется при выборке (`status = 'active' AND due_date < current_date` в часовом поясе пользователя), чтобы статус не разъезжался в полночь и при редактировании даты.
+  - `UNIQUE (id, user_id)` позволяет проверять принадлежность долга пользователю составным внешним ключом из дочерних таблиц.
 
 ### `repayments` (Возврат)
 - **Назначение:** история частичных и полных возвратов по долгу.
@@ -38,6 +39,7 @@
 - **Назначение:** лента событий пользователя (напоминания о сроках, просрочки, записи о возвратах).
 - **PK:** `id`.
 - **Обязательные поля:** `user_id`, `debt_id`, `event_type` (`reminder_before`, `reminder_due`, `overdue`, `repayment_recorded`), `title`, `body`, `is_read`, `dedup_key`, `created_at`.
+- **Проверка владельца:** составной `FOREIGN KEY (debt_id, user_id) REFERENCES debts (id, user_id) ON DELETE CASCADE` гарантирует на уровне БД, что уведомление создается только владельцу связанного долга.
 - **Защита от дублей:** уникальный индекс `UNIQUE (user_id, dedup_key)` (ключ вида `debt:12:due_before_1d:2026-12-24`) + `INSERT ... ON CONFLICT DO NOTHING` при работе планировщика.
 
 ## Служебные таблицы
