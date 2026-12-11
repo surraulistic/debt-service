@@ -36,6 +36,8 @@ curl -fsS http://127.0.0.1:8000/health
 
 Ожидаемый ответ — `{"status":"ok"}`. Swagger UI запускаемого приложения доступен по адресу `http://127.0.0.1:8000/docs`.
 
+Чтобы проверить `POST /api/v1/auth/register` через Swagger, сгенерируйте ключ подписи командой `uv run --locked python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Укажите результат в `JWT_SECRET` в `.env` и перезапустите приложение. Запрос регистрации содержит `name`, `email` и `password`. При успехе сервер возвращает `201` с данными пользователя и парой токенов.
+
 | Переменная | Значение в `.env.example` | Назначение |
 | --- | --- | --- |
 | `POSTGRES_HOST` | `127.0.0.1` | Хост базы для приложения |
@@ -43,6 +45,8 @@ curl -fsS http://127.0.0.1:8000/health
 | `POSTGRES_USER` | `ladno` | Пользователь PostgreSQL |
 | `POSTGRES_PASSWORD` | `ladno_local` | Пароль для локальной разработки |
 | `POSTGRES_DB` | `ladno` | Имя базы |
+| `JWT_SECRET` | Пустое | Случайный ключ подписи access-токенов, минимум 32 байта |
+| `CORS_ORIGINS` | `http://localhost:5173`, `http://127.0.0.1:5173` | Разрешённые адреса веб-клиента в виде JSON-массива |
 
 `GET /health` проверяет, что приложение отвечает. Схема разворачивается миграциями Alembic, а `python -m db.seed` добавляет демо-пользователей (`alex@example.com` и `maria@example.com` с паролем `Password123`), долги во всех статусах, возвраты и уведомления.
 
