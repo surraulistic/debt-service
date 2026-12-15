@@ -194,6 +194,7 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                 ScheduledReminder(
                     debt_id=said_debt.id,
                     trigger_type="on_due",
+                    days_before=0,
                     target_due_date=said_debt.due_date,
                     remind_at=datetime.combine(
                         said_debt.due_date, time(9, 0), tzinfo=UTC
@@ -203,6 +204,7 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                 ScheduledReminder(
                     debt_id=ilya_debt.id,
                     trigger_type="before_due",
+                    days_before=1,
                     target_due_date=ilya_debt.due_date,
                     remind_at=datetime.combine(
                         ilya_debt.due_date - timedelta(days=1), time(9, 0), tzinfo=UTC

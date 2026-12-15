@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Identity,
     Index,
+    SmallInteger,
     String,
     Text,
     text,
@@ -86,11 +87,17 @@ class ScheduledReminder(Base):
             "status IN ('pending', 'sent', 'cancelled')",
             name="chk_sched_status",
         ),
+        CheckConstraint(
+            "(trigger_type = 'before_due' AND days_before IN (1, 2, 3, 7, 14, 30)) "
+            "OR (trigger_type <> 'before_due' AND days_before = 0)",
+            name="chk_sched_days_before",
+        ),
         Index(
             "uq_sched_active_trigger",
             "debt_id",
             "trigger_type",
             "target_due_date",
+            "days_before",
             unique=True,
             postgresql_where=text("status IN ('pending', 'sent')"),
         ),
@@ -106,6 +113,9 @@ class ScheduledReminder(Base):
         BigInteger, ForeignKey("debts.id", ondelete="CASCADE"), nullable=False
     )
     trigger_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    days_before: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default=text("0")
+    )
     target_due_date: Mapped[date] = mapped_column(Date, nullable=False)
     remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from db.connector import engine
-from db.models import Debt, Notification, User, UserSettings
+from db.models import Debt, Notification, ScheduledReminder, User, UserSettings
 from db.seed import seed_demo_data
 
 
@@ -147,3 +147,73 @@ def test_seed_demo_data_is_idempotent(db_session: Session) -> None:
     second = seed_demo_data(db_session, reference_date=date(2026, 12, 11))
     assert second.created_users == 0
     assert second.created_debts == 0
+
+
+@pytest.fixture()
+def reminder_debt(db_session: Session) -> Debt:
+    user = User(
+        name="Напоминания",
+        email="sched-check@example.com",
+        password_hash="argon2-placeholder",
+    )
+    db_session.add(user)
+    db_session.flush()
+
+    due_date = date(2027, 1, 10)
+    debt = Debt(
+        user_id=user.id,
+        direction="i_owe",
+        counterparty_name="Анна",
+        initial_amount=Decimal("1000.00"),
+        remaining_amount=Decimal("1000.00"),
+        due_date=due_date,
+        status="active",
+    )
+    db_session.add(debt)
+    db_session.flush()
+    return debt
+
+
+def make_reminder(
+    debt: Debt, days: int, *, trigger_type: str = "before_due", status: str = "pending"
+) -> ScheduledReminder:
+    assert debt.due_date is not None
+    return ScheduledReminder(
+        debt_id=debt.id,
+        trigger_type=trigger_type,
+        days_before=days,
+        target_due_date=debt.due_date,
+        remind_at=datetime.combine(debt.due_date - timedelta(days=days), time(9), tzinfo=UTC),
+        status=status,
+    )
+
+
+def test_reminders_are_unique_per_active_interval(
+    db_session: Session, reminder_debt: Debt
+) -> None:
+    db_session.add_all(
+        [
+            make_reminder(reminder_debt, 3),
+            make_reminder(reminder_debt, 1),
+            make_reminder(reminder_debt, 1, status="cancelled"),
+        ]
+    )
+    db_session.flush()
+
+    db_session.add(make_reminder(reminder_debt, 1, status="sent"))
+    with pytest.raises(IntegrityError) as error:
+        db_session.flush()
+    assert error.value.orig.diag.constraint_name == "uq_sched_active_trigger"
+
+
+@pytest.mark.parametrize(
+    ("trigger_type", "days"),
+    [("before_due", 0), ("before_due", 4), ("on_due", 1), ("overdue_first_day", 1)],
+)
+def test_invalid_reminder_interval(
+    db_session: Session, reminder_debt: Debt, trigger_type: str, days: int
+) -> None:
+    db_session.add(make_reminder(reminder_debt, days, trigger_type=trigger_type))
+    with pytest.raises(IntegrityError) as error:
+        db_session.flush()
+    assert error.value.orig.diag.constraint_name == "chk_sched_days_before"
