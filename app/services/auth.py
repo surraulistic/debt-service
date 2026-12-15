@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
+from uuid import uuid4
 
 import jwt
 from argon2 import PasswordHasher
@@ -13,10 +14,12 @@ from app.repositories.auth import (
     create_account,
     create_refresh_token,
     find_account_by_email,
+    revoke_active_refresh_token,
 )
 from app.schemas.auth import (
     AuthTokensResponse,
     LoginRequest,
+    RefreshRequest,
     RegisterRequest,
     UserPublic,
 )
@@ -34,6 +37,10 @@ class EmailAlreadyExists(Exception):
 
 
 class InvalidCredentials(Exception):
+    pass
+
+
+class InvalidRefreshToken(Exception):
     pass
 
 
@@ -77,6 +84,26 @@ def login_account(
         return _issue_tokens(session, user, signing_key)
 
 
+def refresh_session(
+    session: Session, request: RefreshRequest, signing_key: bytes
+) -> AuthTokensResponse:
+    token_hash = _hash_refresh_token(request.refresh_token.get_secret_value())
+    with session.begin():
+        user_id = revoke_active_refresh_token(session, token_hash)
+        if user_id is None:
+            raise InvalidRefreshToken
+
+        user = session.get(User, user_id)
+        if user is None:
+            raise InvalidRefreshToken
+
+        return _issue_tokens(session, user, signing_key)
+
+
+def _hash_refresh_token(token: str) -> str:
+    return sha256(token.encode()).hexdigest()
+
+
 def _issue_tokens(
     session: Session, user: User, signing_key: bytes
 ) -> AuthTokensResponse:
@@ -85,11 +112,16 @@ def _issue_tokens(
     create_refresh_token(
         session,
         user_id=user.id,
-        token_hash=sha256(refresh_token.encode()).hexdigest(),
+        token_hash=_hash_refresh_token(refresh_token),
         expires_at=now + REFRESH_TOKEN_LIFETIME,
     )
     access_token = jwt.encode(
-        {"sub": str(user.id), "iat": now, "exp": now + ACCESS_TOKEN_LIFETIME},
+        {
+            "sub": str(user.id),
+            "iat": now,
+            "exp": now + ACCESS_TOKEN_LIFETIME,
+            "jti": uuid4().hex,
+        },
         signing_key,
         algorithm="HS256",
     )

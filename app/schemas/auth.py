@@ -41,6 +41,10 @@ class LoginRequest(BaseModel):
     password: SecretStr
 
 
+class RefreshRequest(BaseModel):
+    refresh_token: SecretStr
+
+
 class UserPublic(BaseModel):
     id: int
     name: str

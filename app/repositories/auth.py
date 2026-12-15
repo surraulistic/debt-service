@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from db.models import RefreshToken, User, UserSettings
@@ -22,6 +22,20 @@ def create_account(
 
 def find_account_by_email(session: Session, email: str) -> User | None:
     return session.scalar(select(User).where(func.lower(User.email) == email))
+
+
+def revoke_active_refresh_token(session: Session, token_hash: str) -> int | None:
+    statement = (
+        update(RefreshToken)
+        .where(
+            RefreshToken.token_hash == token_hash,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > func.clock_timestamp(),
+        )
+        .values(revoked_at=func.clock_timestamp())
+        .returning(RefreshToken.user_id)
+    )
+    return session.scalar(statement)
 
 
 def create_refresh_token(
