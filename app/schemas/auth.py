@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     EmailStr,
     Field,
@@ -10,6 +11,8 @@ from pydantic import (
     StringConstraints,
     field_validator,
 )
+
+NormalizedEmail = Annotated[EmailStr, Field(max_length=255), AfterValidator(str.lower)]
 
 
 class RegisterRequest(BaseModel):
@@ -19,13 +22,8 @@ class RegisterRequest(BaseModel):
             strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00]+$"
         ),
     ]
-    email: EmailStr = Field(max_length=255)
+    email: NormalizedEmail
     password: SecretStr = Field(min_length=8, max_length=128)
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, value: str) -> str:
-        return value.lower()
 
     @field_validator("password")
     @classmethod
@@ -36,6 +34,11 @@ class RegisterRequest(BaseModel):
         ):
             raise ValueError("Пароль должен содержать букву и цифру")
         return value
+
+
+class LoginRequest(BaseModel):
+    email: NormalizedEmail
+    password: SecretStr
 
 
 class UserPublic(BaseModel):

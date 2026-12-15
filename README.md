@@ -36,7 +36,10 @@ curl -fsS http://127.0.0.1:8000/health
 
 Ожидаемый ответ — `{"status":"ok"}`. Swagger UI запускаемого приложения доступен по адресу `http://127.0.0.1:8000/docs`.
 
-Чтобы проверить `POST /api/v1/auth/register` через Swagger, сгенерируйте ключ подписи командой `uv run --locked python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Укажите результат в `JWT_SECRET` в `.env` и перезапустите приложение. Запрос регистрации содержит `name`, `email` и `password`. При успехе сервер возвращает `201` с данными пользователя и парой токенов.
+Чтобы проверить регистрацию и вход через Swagger, сгенерируйте ключ подписи командой `uv run --locked python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Укажите результат в `JWT_SECRET` в `.env` и перезапустите приложение.
+
+- `POST /api/v1/auth/register` принимает `name`, `email` и `password` и возвращает `201` с данными пользователя и парой токенов.
+- `POST /api/v1/auth/login` принимает `email` и `password` и возвращает `200` с данными пользователя и парой токенов. Если почта или пароль неверны, сервер возвращает `401` с кодом `invalid_credentials`.
 
 | Переменная | Значение в `.env.example` | Назначение |
 | --- | --- | --- |
