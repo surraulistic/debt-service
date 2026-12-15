@@ -5,10 +5,39 @@ from fastapi.responses import JSONResponse
 from app.schemas.errors import ErrorDetail, ErrorResponse
 
 FIELD_MESSAGES = {
+    "direction": "Укажите направление долга",
+    "counterparty_name": "Укажите имя длиной от 1 до 120 символов",
+    "amount": "Укажите положительную сумму до 9 999 999 999,99 с точностью до копеек",
+    "due_date": "Укажите дату в формате YYYY-MM-DD",
+    "remind_enabled": "Укажите, нужны ли напоминания",
+    "remind_time": "Укажите время в формате HH:MM",
+    "remind_days_before": "Допустимые интервалы в днях: 0, 1, 2, 3, 7, 14, 30",
     "name": "Укажите имя длиной от 1 до 100 символов",
     "email": "Укажите корректный email",
     "password": "Укажите пароль длиной от 8 до 128 символов с буквой и цифрой",
 }
+
+
+class Unauthorized(Exception):
+    pass
+
+
+class AuthUnavailable(Exception):
+    pass
+
+
+async def unauthorized_response(_request: Request, _error: Unauthorized) -> JSONResponse:
+    body = ErrorResponse(code="unauthorized", message="Войдите в аккаунт")
+    return JSONResponse(
+        status_code=401,
+        content=body.model_dump(),
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def auth_unavailable_response(_request: Request, _error: AuthUnavailable) -> JSONResponse:
+    body = ErrorResponse(code="auth_unavailable", message="Авторизация временно недоступна")
+    return JSONResponse(status_code=500, content=body.model_dump())
 
 
 async def validation_error_response(
@@ -24,7 +53,8 @@ async def validation_error_response(
         else:
             details.append(
                 ErrorDetail(
-                    field=field, reason=FIELD_MESSAGES.get(field, "Проверьте значение")
+                    field=field,
+                    reason=FIELD_MESSAGES.get(field.split(".")[0], "Проверьте значение"),
                 )
             )
 
