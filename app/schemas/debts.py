@@ -1,0 +1,56 @@
+import re
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+
+Direction = Literal["i_owe", "owed_to_me"]
+
+
+class DebtCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    direction: Direction
+    counterparty_name: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00]+$")
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False)
+    due_date: date | None = None
+    comment: str | None = Field(default=None, pattern=r"^[^\x00]*$")
+    remind_enabled: StrictBool | None = None
+    remind_days_before: list[Literal[0, 1, 2, 3, 7, 14, 30]] | None = None
+    remind_time: str | None = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+    @field_validator("due_date", mode="before")
+    @classmethod
+    def validate_date_format(cls, value: object) -> object:
+        if value is not None and (
+            not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
+        ):
+            raise ValueError("Укажите дату в формате YYYY-MM-DD")
+        return value
+
+    @field_validator("remind_days_before", mode="before")
+    @classmethod
+    def validate_intervals(cls, value: object) -> object:
+        if isinstance(value, list) and any(type(day) is not int for day in value):
+            raise ValueError("Интервалы задаются целым числом дней")
+        return value
+
+
+class DebtResponse(BaseModel):
+    id: int
+    direction: Direction
+    counterparty_name: str
+    initial_amount: str
+    remaining_amount: str
+    repaid_amount: str
+    due_date: date | None
+    comment: str | None
+    status: Literal["active", "overdue", "closed"]
+    overdue_days: int
+    remind_enabled: bool | None
+    remind_days_before: list[int] | None
+    remind_time: str | None
+    created_at: datetime
+    updated_at: datetime
+    closed_at: datetime | None
