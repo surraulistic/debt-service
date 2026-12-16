@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user_id, get_db_session
 from app.schemas.debts import (
     DebtCreate,
+    DebtHistoryResponse,
     DebtListQuery,
     DebtListResponse,
     DebtPatch,
@@ -14,7 +15,14 @@ from app.schemas.debts import (
     Direction,
 )
 from app.schemas.errors import ErrorResponse
-from app.services.debts import create_debt, get_debt, get_debt_summary, get_debts, update_debt
+from app.services.debts import (
+    create_debt,
+    get_debt,
+    get_debt_history,
+    get_debt_summary,
+    get_debts,
+    update_debt,
+)
 
 router = APIRouter(prefix="/debts", tags=["Debts"])
 
@@ -108,3 +116,21 @@ def update(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> DebtResponse:
     return update_debt(session, user_id, debt_id, request)
+
+
+@router.get(
+    "/{debt_id}/history",
+    summary="История событий и возвратов по долгу",
+    responses={
+        401: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def get_history(
+    debt_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> DebtHistoryResponse:
+    return get_debt_history(session, user_id, debt_id)

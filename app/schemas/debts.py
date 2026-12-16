@@ -67,6 +67,20 @@ class DebtResponse(BaseModel):
     closed_at: datetime | None
 
 
+class DebtHistoryItem(BaseModel):
+    id: str
+    kind: Literal["debt_created", "repayment", "reminder_sent", "overdue"]
+    title: str
+    amount: str | None = None
+    note: str | None = None
+    event_date: date
+    created_at: datetime
+
+
+class DebtHistoryResponse(BaseModel):
+    items: list[DebtHistoryItem]
+
+
 class DebtListQuery(BaseModel):
     direction: Direction | None = None
     state: Literal["active", "closed"] | None = None
