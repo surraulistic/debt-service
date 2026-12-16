@@ -3,7 +3,14 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.errors import DebtClosed, DebtNotFound, InvalidDebtAmount, Unauthorized
+from app.errors import (
+    DebtAlreadyClosed,
+    DebtClosed,
+    DebtNotFound,
+    InvalidDebtAmount,
+    InvalidRepaymentAmount,
+    Unauthorized,
+)
 from app.repositories.debts import (
     OwnerCalendar,
     cancel_pending_reminders,
@@ -25,8 +32,11 @@ from app.schemas.debts import (
     DebtResponse,
     DebtSummaryResponse,
     Direction,
+    RepaymentCreate,
+    RepaymentResponse,
+    RepaymentResultResponse,
 )
-from db.models import Debt
+from db.models import Debt, Repayment
 
 REMINDER_FIELDS = {"due_date", "remind_enabled", "remind_days_before", "remind_time"}
 
@@ -153,6 +163,51 @@ def get_debt_summary(
         overdue_count=totals.overdue_count,
         closed_count=totals.closed_count,
     )
+
+
+def record_repayment(
+    session: Session, user_id: int, debt_id: int, request: RepaymentCreate
+) -> RepaymentResultResponse:
+    with session.begin():
+        today = _require_owner_calendar(session, user_id).today
+        debt = find_owned_debt(session, user_id, debt_id, for_update=True)
+        if debt is None:
+            raise DebtNotFound
+        if debt.status == "closed":
+            raise DebtAlreadyClosed
+
+        amount = debt.remaining_amount if request.mode == "full" else request.amount
+        if amount is None or amount <= 0 or amount > debt.remaining_amount:
+            raise InvalidRepaymentAmount
+
+        now = datetime.now(UTC)
+        repayment = Repayment(
+            debt_id=debt.id,
+            amount=amount,
+            repayment_date=request.repayment_date,
+            note=request.note or None,
+            created_at=now,
+        )
+        session.add(repayment)
+        debt.remaining_amount -= amount
+        debt.updated_at = now
+        if debt.remaining_amount == 0:
+            debt.status = "closed"
+            debt.closed_at = now
+            cancel_pending_reminders(session, debt.id)
+        session.flush()
+
+        return RepaymentResultResponse(
+            repayment=RepaymentResponse(
+                id=repayment.id,
+                debt_id=repayment.debt_id,
+                amount=f"{repayment.amount:.2f}",
+                repayment_date=repayment.repayment_date,
+                note=repayment.note,
+                created_at=repayment.created_at,
+            ),
+            debt=debt_response(debt, today),
+        )
 
 
 def get_debt_history(session: Session, user_id: int, debt_id: int) -> DebtHistoryResponse:
