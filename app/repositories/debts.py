@@ -1,9 +1,11 @@
 from datetime import date, timedelta
+from decimal import Decimal
+from typing import NamedTuple
 
 from sqlalchemy import Date, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.schemas.debts import DebtListQuery
+from app.schemas.debts import DebtListQuery, Direction
 from db.models import Debt, User, UserSettings
 
 
@@ -82,3 +84,23 @@ def list_debts(
         ).scalar_one()
         return total, []
     return 0, []
+
+
+class DebtTotals(NamedTuple):
+    total_remaining: Decimal
+    active_count: int
+    overdue_count: int
+    closed_count: int
+
+
+def get_debt_totals(
+    session: Session, user_id: int, direction: Direction, today: date
+) -> DebtTotals:
+    active = Debt.status == "active"
+    statement = select(
+        func.coalesce(func.sum(Debt.remaining_amount).filter(active), 0),
+        func.count().filter(active),
+        func.count().filter(active, Debt.due_date < today),
+        func.count().filter(Debt.status == "closed"),
+    ).where(Debt.user_id == user_id, Debt.direction == direction)
+    return DebtTotals(*session.execute(statement).one())
