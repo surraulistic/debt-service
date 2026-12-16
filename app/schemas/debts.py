@@ -1,19 +1,18 @@
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import MISSING, BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 Direction = Literal["i_owe", "owed_to_me"]
+CounterpartyName = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00]+$")]
+Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2, allow_inf_nan=False)]
 
 
-class DebtCreate(BaseModel):
+class DebtOptions(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    direction: Direction
-    counterparty_name: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00]+$")
-    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False)
     due_date: date | None = None
     comment: str | None = Field(default=None, pattern=r"^[^\x00]*$")
     remind_enabled: StrictBool | None = None
@@ -35,6 +34,18 @@ class DebtCreate(BaseModel):
         if isinstance(value, list) and any(type(day) is not int for day in value):
             raise ValueError("Интервалы задаются целым числом дней")
         return value
+
+
+class DebtCreate(DebtOptions):
+    direction: Direction
+    counterparty_name: CounterpartyName
+    amount: Money = Field(gt=0)
+
+
+class DebtPatch(DebtOptions):
+    direction: Direction | MISSING = MISSING
+    counterparty_name: CounterpartyName | MISSING = MISSING
+    initial_amount: Money | MISSING = MISSING
 
 
 class DebtResponse(BaseModel):

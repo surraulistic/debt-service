@@ -9,6 +9,7 @@ FIELD_MESSAGES = {
     "direction": "Укажите направление долга",
     "counterparty_name": "Укажите имя длиной от 1 до 120 символов",
     "amount": "Укажите положительную сумму до 9 999 999 999,99 с точностью до копеек",
+    "initial_amount": "Укажите сумму до 9 999 999 999,99 с точностью до копеек",
     "due_date": "Укажите дату в формате YYYY-MM-DD",
     "remind_enabled": "Укажите, нужны ли напоминания",
     "remind_time": "Укажите время в формате HH:MM",
@@ -29,6 +30,29 @@ class AuthUnavailable(Exception):
 
 class DebtNotFound(Exception):
     pass
+
+
+class DebtClosed(Exception):
+    pass
+
+
+class InvalidDebtAmount(Exception):
+    pass
+
+
+async def debt_closed_response(_request: Request, _error: DebtClosed) -> JSONResponse:
+    body = ErrorResponse(code="debt_closed", message="Закрытый долг нельзя редактировать")
+    return JSONResponse(status_code=409, content=body.model_dump())
+
+
+async def invalid_debt_amount_response(
+    _request: Request, _error: InvalidDebtAmount
+) -> JSONResponse:
+    body = ErrorResponse(
+        code="invalid_amount",
+        message="Сумма должна быть больше нуля и не меньше уже возвращённой",
+    )
+    return JSONResponse(status_code=400, content=body.model_dump())
 
 
 async def debt_not_found_response(

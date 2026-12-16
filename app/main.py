@@ -4,10 +4,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.errors import (
     AuthUnavailable,
+    DebtClosed,
     DebtNotFound,
+    InvalidDebtAmount,
     Unauthorized,
     auth_unavailable_response,
+    debt_closed_response,
     debt_not_found_response,
+    invalid_debt_amount_response,
     unauthorized_response,
     validation_error_response,
 )
@@ -19,13 +23,15 @@ app = FastAPI(title="Ladno")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ApiSettings().cors_origins,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_exception_handler(RequestValidationError, validation_error_response)
 app.add_exception_handler(Unauthorized, unauthorized_response)
 app.add_exception_handler(AuthUnavailable, auth_unavailable_response)
 app.add_exception_handler(DebtNotFound, debt_not_found_response)
+app.add_exception_handler(DebtClosed, debt_closed_response)
+app.add_exception_handler(InvalidDebtAmount, invalid_debt_amount_response)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(debts_router, prefix="/api/v1")
 

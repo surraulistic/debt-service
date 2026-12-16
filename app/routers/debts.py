@@ -8,12 +8,13 @@ from app.schemas.debts import (
     DebtCreate,
     DebtListQuery,
     DebtListResponse,
+    DebtPatch,
     DebtResponse,
     DebtSummaryResponse,
     Direction,
 )
 from app.schemas.errors import ErrorResponse
-from app.services.debts import create_debt, get_debt, get_debt_summary, get_debts
+from app.services.debts import create_debt, get_debt, get_debt_summary, get_debts, update_debt
 
 router = APIRouter(prefix="/debts", tags=["Debts"])
 
@@ -86,3 +87,24 @@ def get_detail(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> DebtResponse:
     return get_debt(session, user_id, debt_id)
+
+
+@router.patch(
+    "/{debt_id}",
+    summary="Редактирование долга",
+    responses={
+        400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def update(
+    debt_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    request: DebtPatch,
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> DebtResponse:
+    return update_debt(session, user_id, debt_id, request)
