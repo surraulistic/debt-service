@@ -6,18 +6,24 @@ from sqlalchemy import Date, cast, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.schemas.debts import DebtListQuery, Direction
-from db.models import Debt, ScheduledReminder, User, UserSettings
+from db.models import Debt, Notification, Repayment, ScheduledReminder, User, UserSettings
 
 
-def get_owner_today(session: Session, user_id: int) -> date | None:
+class OwnerCalendar(NamedTuple):
+    today: date
+    timezone: str
+
+
+def get_owner_calendar(session: Session, user_id: int) -> OwnerCalendar | None:
     timezone = func.coalesce(UserSettings.timezone, "Europe/Moscow")
     statement = (
-        select(cast(func.timezone(timezone, func.now()), Date))
+        select(cast(func.timezone(timezone, func.now()), Date), timezone)
         .select_from(User)
         .outerjoin(UserSettings, UserSettings.user_id == User.id)
         .where(User.id == user_id)
     )
-    return session.scalar(statement)
+    row = session.execute(statement).one_or_none()
+    return OwnerCalendar(*row) if row else None
 
 
 def insert_debt(session: Session, debt: Debt) -> None:
@@ -32,6 +38,27 @@ def find_owned_debt(
     if for_update:
         statement = statement.with_for_update()
     return session.scalar(statement)
+
+
+def list_repayments(session: Session, debt_id: int) -> list[Repayment]:
+    statement = (
+        select(Repayment)
+        .where(Repayment.debt_id == debt_id)
+        .order_by(Repayment.id.desc())
+    )
+    return list(session.scalars(statement))
+
+
+def list_debt_notifications(session: Session, debt_id: int) -> list[Notification]:
+    statement = (
+        select(Notification)
+        .where(
+            Notification.debt_id == debt_id,
+            Notification.event_type.in_(("overdue", "reminder_before", "reminder_due")),
+        )
+        .order_by(Notification.id.desc())
+    )
+    return list(session.scalars(statement))
 
 
 def cancel_pending_reminders(session: Session, debt_id: int) -> None:
