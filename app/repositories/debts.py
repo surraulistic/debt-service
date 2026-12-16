@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, timedelta
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, cast, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.schemas.debts import DebtListQuery
 from db.models import Debt, User, UserSettings
 
 
@@ -20,3 +21,64 @@ def get_owner_today(session: Session, user_id: int) -> date | None:
 def insert_debt(session: Session, debt: Debt) -> None:
     session.add(debt)
     session.flush()
+
+
+def list_debts(
+    session: Session, user_id: int, today: date, query: DebtListQuery
+) -> tuple[int, list[Debt]]:
+    state = "closed" if query.status == "closed" else "active"
+    if query.status and query.state and query.state != state:
+        return 0, []
+
+    filters = [Debt.user_id == user_id, Debt.status == (query.state or state)]
+    if query.direction:
+        filters.append(Debt.direction == query.direction)
+
+    soon = today + timedelta(days=3)
+    if query.status == "active":
+        filters.append(or_(Debt.due_date.is_(None), Debt.due_date >= today))
+    elif query.status == "overdue":
+        filters.append(Debt.due_date < today)
+    elif query.status == "due_soon":
+        filters.append(Debt.due_date.between(today, soon))
+    elif query.status == "in_time":
+        filters.append(Debt.due_date > soon)
+    elif query.status == "no_due_date":
+        filters.append(Debt.due_date.is_(None))
+
+    search = query.search.strip().lower()
+    if search:
+        # В локали C обычный lower не меняет регистр кириллицы.
+        name = func.lower(Debt.counterparty_name.collate("und-x-icu"))
+        comment = func.lower(Debt.comment.collate("und-x-icu"))
+        filters.append(
+            or_(
+                name.contains(search, autoescape=True),
+                comment.contains(search, autoescape=True),
+            )
+        )
+
+    order = {
+        "due_date_asc": Debt.due_date.asc().nulls_last(),
+        "due_date_desc": Debt.due_date.desc().nulls_last(),
+        "created_desc": Debt.created_at.desc(),
+        "amount_desc": Debt.remaining_amount.desc(),
+    }[query.sort]
+    statement = (
+        select(Debt, func.count().over())
+        .where(*filters)
+        .order_by(order, Debt.id)
+        .limit(query.limit)
+        .offset(query.offset)
+    )
+    rows = session.execute(statement).all()
+    if rows:
+        return rows[0][1], [debt for debt, _ in rows]
+
+    # За последней страницей нет строки, из которой можно прочитать оконный COUNT.
+    if query.offset:
+        total = session.execute(
+            select(func.count()).select_from(Debt).where(*filters)
+        ).scalar_one()
+        return total, []
+    return 0, []

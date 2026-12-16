@@ -54,3 +54,22 @@ class DebtResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     closed_at: datetime | None
+
+
+class DebtListQuery(BaseModel):
+    direction: Direction | None = None
+    state: Literal["active", "closed"] | None = None
+    status: Literal[
+        "active", "closed", "overdue", "due_soon", "in_time", "no_due_date"
+    ] | None = None
+    search: str = Field(default="", pattern=r"^[^\x00]*$")
+    sort: Literal[
+        "due_date_asc", "due_date_desc", "created_desc", "amount_desc"
+    ] = "due_date_asc"
+    limit: int = Field(default=50, ge=1, le=100)
+    offset: int = Field(default=0, ge=0, le=2**63 - 1)
+
+
+class DebtListResponse(BaseModel):
+    total: int
+    items: list[DebtResponse]
