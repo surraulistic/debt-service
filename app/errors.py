@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from app.schemas.errors import ErrorDetail, ErrorResponse
 
 FIELD_MESSAGES = {
+    "debt_id": "Укажите корректный идентификатор долга",
     "direction": "Укажите направление долга",
     "counterparty_name": "Укажите имя длиной от 1 до 120 символов",
     "amount": "Укажите положительную сумму до 9 999 999 999,99 с точностью до копеек",
@@ -24,6 +25,17 @@ class Unauthorized(Exception):
 
 class AuthUnavailable(Exception):
     pass
+
+
+class DebtNotFound(Exception):
+    pass
+
+
+async def debt_not_found_response(
+    _request: Request, _error: DebtNotFound
+) -> JSONResponse:
+    body = ErrorResponse(code="debt_not_found", message="Долг не найден")
+    return JSONResponse(status_code=404, content=body.model_dump())
 
 
 async def unauthorized_response(_request: Request, _error: Unauthorized) -> JSONResponse:

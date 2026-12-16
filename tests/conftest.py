@@ -50,6 +50,7 @@ def portfolio(owner):
         session.flush()
         other_id = other.id
 
+        debts = []
         for index, (name, days, balance) in enumerate(
             [
                 ("Анна", -1, 200),
@@ -61,7 +62,7 @@ def portfolio(owner):
                 ("Чужой долг", 0, 600),
             ]
         ):
-            session.add(
+            debts.append(
                 Debt(
                     user_id=other_id if name == "Чужой долг" else owner,
                     direction="owed_to_me" if name == "Борис" else "i_owe",
@@ -75,8 +76,11 @@ def portfolio(owner):
                     closed_at=None if balance else now,
                 )
             )
+        session.add_all(debts)
+        session.flush()
+        debt_ids = {debt.counterparty_name: debt.id for debt in debts}
     try:
-        yield
+        yield debt_ids
     finally:
         with SessionLocal.begin() as session:
             session.execute(delete(User).where(User.id == other_id))

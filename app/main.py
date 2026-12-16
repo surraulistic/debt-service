@@ -4,8 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.errors import (
     AuthUnavailable,
+    DebtNotFound,
     Unauthorized,
     auth_unavailable_response,
+    debt_not_found_response,
     unauthorized_response,
     validation_error_response,
 )
@@ -23,6 +25,7 @@ app.add_middleware(
 app.add_exception_handler(RequestValidationError, validation_error_response)
 app.add_exception_handler(Unauthorized, unauthorized_response)
 app.add_exception_handler(AuthUnavailable, auth_unavailable_response)
+app.add_exception_handler(DebtNotFound, debt_not_found_response)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(debts_router, prefix="/api/v1")
 

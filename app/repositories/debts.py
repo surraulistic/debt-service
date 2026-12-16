@@ -25,6 +25,12 @@ def insert_debt(session: Session, debt: Debt) -> None:
     session.flush()
 
 
+def find_owned_debt(session: Session, user_id: int, debt_id: int) -> Debt | None:
+    return session.scalar(
+        select(Debt).where(Debt.id == debt_id, Debt.user_id == user_id)
+    )
+
+
 def list_debts(
     session: Session, user_id: int, today: date, query: DebtListQuery
 ) -> tuple[int, list[Debt]]:
