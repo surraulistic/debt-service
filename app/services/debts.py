@@ -14,6 +14,7 @@ from app.errors import (
 from app.repositories.debts import (
     OwnerCalendar,
     cancel_pending_reminders,
+    delete_owned_debt,
     find_owned_debt,
     get_debt_totals,
     get_owner_calendar,
@@ -21,6 +22,7 @@ from app.repositories.debts import (
     list_debt_notifications,
     list_debts,
     list_repayments,
+    owner_exists,
 )
 from app.schemas.debts import (
     DebtCreate,
@@ -139,6 +141,15 @@ def update_debt(
             cancel_pending_reminders(session, debt.id)
         session.flush()
         return debt_response(debt, today)
+
+
+def delete_debt(session: Session, user_id: int, debt_id: int) -> None:
+    with session.begin():
+        if delete_owned_debt(session, user_id, debt_id):
+            return
+        if not owner_exists(session, user_id):
+            raise Unauthorized
+        raise DebtNotFound
 
 
 def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListResponse:

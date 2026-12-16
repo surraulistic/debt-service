@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import NamedTuple
 
-from sqlalchemy import Date, cast, func, or_, select, update
+from sqlalchemy import Date, cast, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.schemas.debts import DebtListQuery, Direction
@@ -38,6 +38,19 @@ def find_owned_debt(
     if for_update:
         statement = statement.with_for_update()
     return session.scalar(statement)
+
+
+def delete_owned_debt(session: Session, user_id: int, debt_id: int) -> bool:
+    statement = (
+        delete(Debt)
+        .where(Debt.id == debt_id, Debt.user_id == user_id)
+        .returning(Debt.id)
+    )
+    return session.scalar(statement) is not None
+
+
+def owner_exists(session: Session, user_id: int) -> bool:
+    return session.scalar(select(User.id).where(User.id == user_id)) is not None
 
 
 def list_repayments(session: Session, debt_id: int) -> list[Repayment]:

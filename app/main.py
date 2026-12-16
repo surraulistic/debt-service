@@ -27,7 +27,7 @@ app = FastAPI(title="Ladno")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ApiSettings().cors_origins,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_exception_handler(RequestValidationError, validation_error_response)
