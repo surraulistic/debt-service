@@ -1082,15 +1082,39 @@ paths:
     delete:
       tags: [Debts]
       summary: Удаление долга
+      description: |
+        Владелец может удалить открытый или закрытый долг вместе с возвратами,
+        уведомлениями и напоминаниями. Для чужого или отсутствующего долга
+        возвращается 404 с кодом debt_not_found.
       security:
         - BearerAuth: []
       responses:
+        '422':
+          description: Некорректный идентификатор долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '204':
           description: Долг удален
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Долг не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /debts/{debt_id}/repayments:
     parameters:
