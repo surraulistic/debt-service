@@ -419,15 +419,19 @@ components:
         direction:
           $ref: '#/components/schemas/DebtDirection'
         total_remaining:
+          description: Сумма остатков по открытым долгам в рублях, при отсутствии долгов "0.00".
           type: string
           example: "4500.00"
         active_count:
+          description: Все открытые долги, включая просроченные и бессрочные.
           type: integer
           example: 3
         overdue_count:
+          description: Открытые долги со сроком раньше текущей даты владельца.
           type: integer
           example: 1
         closed_count:
+          description: Число закрытых долгов для отображения архива.
           type: integer
           example: 6
 
@@ -819,6 +823,18 @@ paths:
           schema:
             $ref: '#/components/schemas/DebtDirection'
       responses:
+        '422':
+          description: Направление отсутствует или не поддерживается
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Сводка
           content:
@@ -827,6 +843,10 @@ paths:
                 $ref: '#/components/schemas/DebtSummaryResponse'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /debts:
     get:

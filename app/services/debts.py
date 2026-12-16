@@ -3,9 +3,28 @@ from datetime import UTC, date, time
 from sqlalchemy.orm import Session
 
 from app.errors import Unauthorized
-from app.repositories.debts import get_owner_today, insert_debt, list_debts
-from app.schemas.debts import DebtCreate, DebtListQuery, DebtListResponse, DebtResponse
+from app.repositories.debts import (
+    get_debt_totals,
+    get_owner_today,
+    insert_debt,
+    list_debts,
+)
+from app.schemas.debts import (
+    DebtCreate,
+    DebtListQuery,
+    DebtListResponse,
+    DebtResponse,
+    DebtSummaryResponse,
+    Direction,
+)
 from db.models import Debt
+
+
+def _require_owner_today(session: Session, user_id: int) -> date:
+    today = get_owner_today(session, user_id)
+    if today is None:
+        raise Unauthorized
+    return today
 
 
 def debt_response(debt: Debt, today: date) -> DebtResponse:
@@ -35,9 +54,7 @@ def debt_response(debt: Debt, today: date) -> DebtResponse:
 
 def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResponse:
     with session.begin():
-        today = get_owner_today(session, user_id)
-        if today is None:
-            raise Unauthorized
+        today = _require_owner_today(session, user_id)
 
         debt = Debt(
             user_id=user_id,
@@ -56,12 +73,24 @@ def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResp
 
 
 def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListResponse:
-    today = get_owner_today(session, user_id)
-    if today is None:
-        raise Unauthorized
+    today = _require_owner_today(session, user_id)
 
     total, debts = list_debts(session, user_id, today, query)
     return DebtListResponse(
         total=total,
         items=[debt_response(debt, today) for debt in debts],
+    )
+
+
+def get_debt_summary(
+    session: Session, user_id: int, direction: Direction
+) -> DebtSummaryResponse:
+    today = _require_owner_today(session, user_id)
+    totals = get_debt_totals(session, user_id, direction, today)
+    return DebtSummaryResponse(
+        direction=direction,
+        total_remaining=f"{totals.total_remaining:.2f}",
+        active_count=totals.active_count,
+        overdue_count=totals.overdue_count,
+        closed_count=totals.closed_count,
     )

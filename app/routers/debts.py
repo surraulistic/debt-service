@@ -4,9 +4,16 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user_id, get_db_session
-from app.schemas.debts import DebtCreate, DebtListQuery, DebtListResponse, DebtResponse
+from app.schemas.debts import (
+    DebtCreate,
+    DebtListQuery,
+    DebtListResponse,
+    DebtResponse,
+    DebtSummaryResponse,
+    Direction,
+)
 from app.schemas.errors import ErrorResponse
-from app.services.debts import create_debt, get_debts
+from app.services.debts import create_debt, get_debt_summary, get_debts
 
 router = APIRouter(prefix="/debts", tags=["Debts"])
 
@@ -44,3 +51,20 @@ def get_list(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> DebtListResponse:
     return get_debts(session, user_id, query)
+
+
+@router.get(
+    "/summary",
+    summary="Сводка по выбранному направлению",
+    responses={
+        401: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def get_summary(
+    direction: Direction,
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> DebtSummaryResponse:
+    return get_debt_summary(session, user_id, direction)
