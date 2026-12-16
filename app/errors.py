@@ -11,6 +11,8 @@ FIELD_MESSAGES = {
     "amount": "Укажите положительную сумму до 9 999 999 999,99 с точностью до копеек",
     "initial_amount": "Укажите сумму до 9 999 999 999,99 с точностью до копеек",
     "due_date": "Укажите дату в формате YYYY-MM-DD",
+    "repayment_date": "Укажите дату возврата в формате YYYY-MM-DD",
+    "mode": "Выберите частичный или полный возврат",
     "remind_enabled": "Укажите, нужны ли напоминания",
     "remind_time": "Укажите время в формате HH:MM",
     "remind_days_before": "Допустимые интервалы в днях: 0, 1, 2, 3, 7, 14, 30",
@@ -38,6 +40,31 @@ class DebtClosed(Exception):
 
 class InvalidDebtAmount(Exception):
     pass
+
+
+class InvalidRepaymentAmount(Exception):
+    pass
+
+
+class DebtAlreadyClosed(Exception):
+    pass
+
+
+async def invalid_repayment_amount_response(
+    _request: Request, _error: InvalidRepaymentAmount
+) -> JSONResponse:
+    body = ErrorResponse(
+        code="invalid_repayment_amount",
+        message="Сумма возврата должна быть больше нуля и не превышать остаток",
+    )
+    return JSONResponse(status_code=400, content=body.model_dump())
+
+
+async def debt_already_closed_response(
+    _request: Request, _error: DebtAlreadyClosed
+) -> JSONResponse:
+    body = ErrorResponse(code="debt_already_closed", message="Долг уже закрыт")
+    return JSONResponse(status_code=409, content=body.model_dump())
 
 
 async def debt_closed_response(_request: Request, _error: DebtClosed) -> JSONResponse:
