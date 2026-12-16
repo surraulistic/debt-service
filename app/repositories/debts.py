@@ -2,11 +2,11 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import NamedTuple
 
-from sqlalchemy import Date, cast, func, or_, select
+from sqlalchemy import Date, cast, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.schemas.debts import DebtListQuery, Direction
-from db.models import Debt, User, UserSettings
+from db.models import Debt, ScheduledReminder, User, UserSettings
 
 
 def get_owner_today(session: Session, user_id: int) -> date | None:
@@ -25,9 +25,20 @@ def insert_debt(session: Session, debt: Debt) -> None:
     session.flush()
 
 
-def find_owned_debt(session: Session, user_id: int, debt_id: int) -> Debt | None:
-    return session.scalar(
-        select(Debt).where(Debt.id == debt_id, Debt.user_id == user_id)
+def find_owned_debt(
+    session: Session, user_id: int, debt_id: int, *, for_update: bool = False
+) -> Debt | None:
+    statement = select(Debt).where(Debt.id == debt_id, Debt.user_id == user_id)
+    if for_update:
+        statement = statement.with_for_update()
+    return session.scalar(statement)
+
+
+def cancel_pending_reminders(session: Session, debt_id: int) -> None:
+    session.execute(
+        update(ScheduledReminder)
+        .where(ScheduledReminder.debt_id == debt_id, ScheduledReminder.status == "pending")
+        .values(status="cancelled")
     )
 
 

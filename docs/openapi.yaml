@@ -371,6 +371,7 @@ components:
 
     DebtPatch:
       type: object
+      additionalProperties: false
       properties:
         direction:
           $ref: '#/components/schemas/DebtDirection'
@@ -379,7 +380,11 @@ components:
           minLength: 1
           maxLength: 120
         initial_amount:
-          type: string
+          oneOf:
+            - type: string
+            - type: number
+          description: Новая начальная сумма долга (>= уже возвращенной суммы)
+          example: "5500.00"
         due_date:
           type: string
           format: date
@@ -1016,6 +1021,9 @@ paths:
     patch:
       tags: [Debts]
       summary: Редактирование долга
+      description: |
+        Меняются только переданные поля. Чтобы снять срок, передайте null в due_date.
+        При равенстве initial_amount и уже возвращённой суммы долг закрывается.
       security:
         - BearerAuth: []
       requestBody:
@@ -1025,6 +1033,18 @@ paths:
             schema:
               $ref: '#/components/schemas/DebtPatch'
       responses:
+        '422':
+          description: Некорректный идентификатор или поля долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Обновленный долг
           content:
@@ -1033,12 +1053,28 @@ paths:
                 $ref: '#/components/schemas/Debt'
         '400':
           description: Некорректная сумма
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Долг не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: Закрытый долг нельзя редактировать
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       tags: [Debts]
       summary: Удаление долга
