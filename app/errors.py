@@ -12,6 +12,28 @@ FIELD_MESSAGES = {
 }
 
 
+class Unauthorized(Exception):
+    pass
+
+
+class AuthUnavailable(Exception):
+    pass
+
+
+async def unauthorized_response(_request: Request, _error: Unauthorized) -> JSONResponse:
+    body = ErrorResponse(code="unauthorized", message="Войдите в аккаунт")
+    return JSONResponse(
+        status_code=401,
+        content=body.model_dump(),
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def auth_unavailable_response(_request: Request, _error: AuthUnavailable) -> JSONResponse:
+    body = ErrorResponse(code="auth_unavailable", message="Авторизация временно недоступна")
+    return JSONResponse(status_code=500, content=body.model_dump())
+
+
 async def validation_error_response(
     _request: Request, error: RequestValidationError
 ) -> JSONResponse:
@@ -25,7 +47,8 @@ async def validation_error_response(
         else:
             details.append(
                 ErrorDetail(
-                    field=field, reason=FIELD_MESSAGES.get(field, "Проверьте значение")
+                    field=field,
+                    reason=FIELD_MESSAGES.get(field.split(".")[0], "Проверьте значение"),
                 )
             )
 

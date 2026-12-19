@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_db_session
+from app.dependencies import get_current_user_id, get_db_session
 from app.schemas.auth import (
     AuthTokensResponse,
     LoginRequest,
@@ -18,6 +18,7 @@ from app.services.auth import (
     InvalidCredentials,
     InvalidRefreshToken,
     login_account,
+    logout_session,
     refresh_session,
     register_account,
 )
@@ -107,6 +108,24 @@ def refresh(
 
     response.headers["Cache-Control"] = "no-store"
     return tokens
+
+
+@router.post(
+    "/logout",
+    status_code=204,
+    responses={
+        401: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def logout(
+    request: RefreshRequest,
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> Response:
+    logout_session(session, user_id, request)
+    return Response(status_code=204)
 
 
 def _get_signing_key() -> bytes | None:

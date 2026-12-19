@@ -104,6 +104,12 @@ def _hash_refresh_token(token: str) -> str:
     return sha256(token.encode()).hexdigest()
 
 
+def logout_session(session: Session, user_id: int, request: RefreshRequest) -> None:
+    token_hash = _hash_refresh_token(request.refresh_token.get_secret_value())
+    with session.begin():
+        revoke_active_refresh_token(session, token_hash, user_id=user_id)
+
+
 def _issue_tokens(
     session: Session, user: User, signing_key: bytes
 ) -> AuthTokensResponse:

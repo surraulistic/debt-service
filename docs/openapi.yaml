@@ -666,6 +666,7 @@ paths:
     post:
       tags: [Auth]
       summary: Выход из аккаунта и отзыв refresh-токена
+      description: Отзывает переданный refresh-токен текущего пользователя. Повторный выход безопасен, остальные сессии сохраняются.
       security:
         - BearerAuth: []
       requestBody:
@@ -679,6 +680,16 @@ paths:
           description: Сессия завершена
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/password/reset-request:
     post:
