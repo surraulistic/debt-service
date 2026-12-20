@@ -2,8 +2,15 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.errors import validation_error_response
+from app.errors import (
+    AuthUnavailable,
+    Unauthorized,
+    auth_unavailable_response,
+    unauthorized_response,
+    validation_error_response,
+)
 from app.routers.auth import router as auth_router
+from app.routers.debts import router as debts_router
 from config import ApiSettings
 
 app = FastAPI(title="Ladno")
@@ -14,7 +21,10 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_exception_handler(RequestValidationError, validation_error_response)
+app.add_exception_handler(Unauthorized, unauthorized_response)
+app.add_exception_handler(AuthUnavailable, auth_unavailable_response)
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(debts_router, prefix="/api/v1")
 
 
 @app.get("/health")

@@ -1,0 +1,55 @@
+from datetime import UTC, date, time
+
+from sqlalchemy.orm import Session
+
+from app.errors import Unauthorized
+from app.repositories.debts import get_owner_today, insert_debt
+from app.schemas.debts import DebtCreate, DebtResponse
+from db.models import Debt
+
+
+def debt_response(debt: Debt, today: date) -> DebtResponse:
+    overdue_days = 0
+    if debt.status == "active" and debt.due_date and debt.due_date < today:
+        overdue_days = (today - debt.due_date).days
+
+    return DebtResponse(
+        id=debt.id,
+        direction=debt.direction,
+        counterparty_name=debt.counterparty_name,
+        initial_amount=f"{debt.initial_amount:.2f}",
+        remaining_amount=f"{debt.remaining_amount:.2f}",
+        repaid_amount=f"{debt.initial_amount - debt.remaining_amount:.2f}",
+        due_date=debt.due_date,
+        comment=debt.comment,
+        status="overdue" if overdue_days else debt.status,
+        overdue_days=overdue_days,
+        remind_enabled=debt.remind_enabled,
+        remind_days_before=debt.remind_days_before,
+        remind_time=debt.remind_time.isoformat(timespec="minutes") if debt.remind_time else None,
+        created_at=debt.created_at.astimezone(UTC),
+        updated_at=debt.updated_at.astimezone(UTC),
+        closed_at=debt.closed_at.astimezone(UTC) if debt.closed_at else None,
+    )
+
+
+def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResponse:
+    with session.begin():
+        today = get_owner_today(session, user_id)
+        if today is None:
+            raise Unauthorized
+
+        debt = Debt(
+            user_id=user_id,
+            direction=request.direction,
+            counterparty_name=request.counterparty_name,
+            initial_amount=request.amount,
+            remaining_amount=request.amount,
+            due_date=request.due_date,
+            comment=request.comment or None,
+            remind_enabled=request.remind_enabled,
+            remind_days_before=request.remind_days_before,
+            remind_time=time.fromisoformat(request.remind_time) if request.remind_time else None,
+        )
+        insert_debt(session, debt)
+        return debt_response(debt, today)
