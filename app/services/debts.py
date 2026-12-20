@@ -1,18 +1,24 @@
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.errors import DebtClosed, DebtNotFound, InvalidDebtAmount, Unauthorized
 from app.repositories.debts import (
+    OwnerCalendar,
     cancel_pending_reminders,
     find_owned_debt,
     get_debt_totals,
-    get_owner_today,
+    get_owner_calendar,
     insert_debt,
+    list_debt_notifications,
     list_debts,
+    list_repayments,
 )
 from app.schemas.debts import (
     DebtCreate,
+    DebtHistoryItem,
+    DebtHistoryResponse,
     DebtListQuery,
     DebtListResponse,
     DebtPatch,
@@ -25,11 +31,11 @@ from db.models import Debt
 REMINDER_FIELDS = {"due_date", "remind_enabled", "remind_days_before", "remind_time"}
 
 
-def _require_owner_today(session: Session, user_id: int) -> date:
-    today = get_owner_today(session, user_id)
-    if today is None:
+def _require_owner_calendar(session: Session, user_id: int) -> OwnerCalendar:
+    calendar = get_owner_calendar(session, user_id)
+    if calendar is None:
         raise Unauthorized
-    return today
+    return calendar
 
 
 def debt_response(debt: Debt, today: date) -> DebtResponse:
@@ -59,7 +65,7 @@ def debt_response(debt: Debt, today: date) -> DebtResponse:
 
 def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResponse:
     with session.begin():
-        today = _require_owner_today(session, user_id)
+        today = _require_owner_calendar(session, user_id).today
 
         debt = Debt(
             user_id=user_id,
@@ -78,7 +84,7 @@ def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResp
 
 
 def get_debt(session: Session, user_id: int, debt_id: int) -> DebtResponse:
-    today = _require_owner_today(session, user_id)
+    today = _require_owner_calendar(session, user_id).today
     debt = find_owned_debt(session, user_id, debt_id)
     if debt is None:
         raise DebtNotFound
@@ -89,7 +95,7 @@ def update_debt(
     session: Session, user_id: int, debt_id: int, request: DebtPatch
 ) -> DebtResponse:
     with session.begin():
-        today = _require_owner_today(session, user_id)
+        today = _require_owner_calendar(session, user_id).today
         debt = find_owned_debt(session, user_id, debt_id, for_update=True)
         if debt is None:
             raise DebtNotFound
@@ -126,7 +132,7 @@ def update_debt(
 
 
 def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListResponse:
-    today = _require_owner_today(session, user_id)
+    today = _require_owner_calendar(session, user_id).today
 
     total, debts = list_debts(session, user_id, today, query)
     return DebtListResponse(
@@ -138,7 +144,7 @@ def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListR
 def get_debt_summary(
     session: Session, user_id: int, direction: Direction
 ) -> DebtSummaryResponse:
-    today = _require_owner_today(session, user_id)
+    today = _require_owner_calendar(session, user_id).today
     totals = get_debt_totals(session, user_id, direction, today)
     return DebtSummaryResponse(
         direction=direction,
@@ -147,3 +153,66 @@ def get_debt_summary(
         overdue_count=totals.overdue_count,
         closed_count=totals.closed_count,
     )
+
+
+def get_debt_history(session: Session, user_id: int, debt_id: int) -> DebtHistoryResponse:
+    calendar = _require_owner_calendar(session, user_id)
+    debt = find_owned_debt(session, user_id, debt_id)
+    if debt is None:
+        raise DebtNotFound
+
+    zone = ZoneInfo(calendar.timezone)
+    items = [
+        DebtHistoryItem(
+            id=f"rep_{repayment.id}",
+            kind="repayment",
+            title="Записан возврат",
+            amount=f"{repayment.amount:.2f}",
+            note=repayment.note,
+            event_date=repayment.repayment_date,
+            created_at=repayment.created_at.astimezone(UTC),
+        )
+        for repayment in list_repayments(session, debt.id)
+    ]
+    for notification in list_debt_notifications(session, debt.id):
+        items.append(
+            DebtHistoryItem(
+                id=f"notif_{notification.id}",
+                kind="overdue" if notification.event_type == "overdue" else "reminder_sent",
+                title=notification.title,
+                note=notification.body,
+                event_date=notification.created_at.astimezone(zone).date(),
+                created_at=notification.created_at.astimezone(UTC),
+            )
+        )
+
+    # Просрочка наступает и при отключённых напоминаниях.
+    end_date = debt.closed_at.astimezone(zone).date() if debt.closed_at else calendar.today
+    if debt.due_date and debt.due_date < end_date and not any(
+        item.kind == "overdue" and item.event_date > debt.due_date for item in items
+    ):
+        first_day = debt.due_date + timedelta(days=1)
+        midnight = datetime.combine(first_day, time.min, tzinfo=zone).astimezone(UTC)
+        items.append(
+            DebtHistoryItem(
+                id=f"overdue_{debt.id}_{first_day}",
+                kind="overdue",
+                title="Срок возврата истёк",
+                event_date=first_day,
+                created_at=max(midnight, debt.created_at.astimezone(UTC)),
+            )
+        )
+
+    items.append(
+        DebtHistoryItem(
+            id=f"created_{debt.id}",
+            kind="debt_created",
+            title="Долг создан",
+            amount=f"{debt.initial_amount:.2f}",
+            note=debt.comment,
+            event_date=debt.created_at.astimezone(zone).date(),
+            created_at=debt.created_at.astimezone(UTC),
+        )
+    )
+    items.sort(key=lambda item: item.created_at, reverse=True)
+    return DebtHistoryResponse(items=items)

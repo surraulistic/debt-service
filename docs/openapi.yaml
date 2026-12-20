@@ -1149,12 +1149,31 @@ paths:
         schema:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 9223372036854775807
     get:
       tags: [Repayments]
       summary: История событий и возвратов по долгу
+      description: |
+        Записи отсортированы от новых к старым по created_at.
+        Для возврата event_date содержит дату, которую указал пользователь.
+        Даты остальных событий определяются в часовом поясе владельца.
+        Чужой и отсутствующий долг возвращают 404 с кодом debt_not_found.
       security:
         - BearerAuth: []
       responses:
+        '422':
+          description: Некорректный идентификатор долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Хронологическая история
           content:
@@ -1163,8 +1182,16 @@ paths:
                 $ref: '#/components/schemas/DebtHistoryResponse'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Долг не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /notifications:
     get:

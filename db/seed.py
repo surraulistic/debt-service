@@ -50,7 +50,7 @@ def _get_or_create_user(
 
 def seed_demo_data(session: Session, *, reference_date: date | None = None) -> SeedResult:
     today = reference_date or date.today()
-    now_utc = datetime.now(UTC)
+    reference_time = datetime.combine(today, time(9), tzinfo=UTC)
     password_hash = _password_hasher.hash(DEMO_PASSWORD)
 
     created_users = 0
@@ -72,6 +72,7 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                 initial_amount=Decimal("3400.00"),
                 remaining_amount=Decimal("3400.00"),
                 due_date=today - timedelta(days=5),
+                created_at=reference_time - timedelta(days=15),
                 comment="Взял на поездку",
                 remind_enabled=True,
                 status="active",
@@ -105,6 +106,7 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                 initial_amount=Decimal("8000.00"),
                 remaining_amount=Decimal("5500.00"),
                 due_date=today + timedelta(days=8),
+                created_at=reference_time - timedelta(days=20),
                 comment="Поездка в Казань",
                 remind_enabled=True,
                 status="active",
@@ -130,7 +132,8 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                 comment="Общий подарок",
                 remind_enabled=False,
                 status="closed",
-                closed_at=now_utc - timedelta(days=11),
+                created_at=reference_time - timedelta(days=21),
+                closed_at=reference_time - timedelta(days=11),
             ),
         ]
         session.add_all(alex_debts)
@@ -145,12 +148,14 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                     debt_id=denis_debt.id,
                     amount=Decimal("2500.00"),
                     repayment_date=today - timedelta(days=10),
+                    created_at=reference_time - timedelta(days=10),
                     note="Перевод на карту",
                 ),
                 Repayment(
                     debt_id=polina_debt.id,
                     amount=Decimal("1200.00"),
                     repayment_date=today - timedelta(days=11),
+                    created_at=polina_debt.closed_at,
                     note="Закрыт полностью",
                 ),
             ]
@@ -163,6 +168,7 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                     debt_id=artur_debt.id,
                     event_type="overdue",
                     title="Просрочен долг · Артур",
+                    created_at=reference_time - timedelta(days=4),
                     body="Срок возврата 3 400 ₽ уже прошёл.",
                     is_read=False,
                     dedup_key=f"debt:{artur_debt.id}:overdue:{today.isoformat()}",
@@ -183,7 +189,8 @@ def seed_demo_data(session: Session, *, reference_date: date | None = None) -> S
                     title="Записан возврат · Денис",
                     body="Учтён частичный возврат 2 500 ₽, остаток 5 500 ₽.",
                     is_read=True,
-                    read_at=now_utc - timedelta(days=9),
+                    created_at=reference_time - timedelta(days=10),
+                    read_at=reference_time - timedelta(days=9),
                     dedup_key=f"debt:{denis_debt.id}:repayment:seed-1",
                 ),
             ]
