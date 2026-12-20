@@ -13,6 +13,8 @@ from app.schemas.debts import (
     DebtResponse,
     DebtSummaryResponse,
     Direction,
+    RepaymentCreate,
+    RepaymentResultResponse,
 )
 from app.schemas.errors import ErrorResponse
 from app.services.debts import (
@@ -21,6 +23,7 @@ from app.services.debts import (
     get_debt_history,
     get_debt_summary,
     get_debts,
+    record_repayment,
     update_debt,
 )
 
@@ -116,6 +119,28 @@ def update(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> DebtResponse:
     return update_debt(session, user_id, debt_id, request)
+
+
+@router.post(
+    "/{debt_id}/repayments",
+    summary="Запись частичного или полного возврата",
+    status_code=201,
+    responses={
+        400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def repay(
+    debt_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    request: RepaymentCreate,
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> RepaymentResultResponse:
+    return record_repayment(session, user_id, debt_id, request)
 
 
 @router.get(

@@ -3,30 +3,39 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import MISSING, BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import (
+    MISSING,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationInfo,
+    field_validator,
+)
 
 Direction = Literal["i_owe", "owed_to_me"]
 CounterpartyName = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00]+$")]
 Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2, allow_inf_nan=False)]
 
 
+def validate_date_format(value: object) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Укажите дату в формате YYYY-MM-DD")
+    return value
+
+
+IsoDate = Annotated[date, BeforeValidator(validate_date_format)]
+
+
 class DebtOptions(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    due_date: date | None = None
+    due_date: IsoDate | None = None
     comment: str | None = Field(default=None, pattern=r"^[^\x00]*$")
     remind_enabled: StrictBool | None = None
     remind_days_before: list[Literal[0, 1, 2, 3, 7, 14, 30]] | None = None
     remind_time: str | None = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
-
-    @field_validator("due_date", mode="before")
-    @classmethod
-    def validate_date_format(cls, value: object) -> object:
-        if value is not None and (
-            not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
-        ):
-            raise ValueError("Укажите дату в формате YYYY-MM-DD")
-        return value
 
     @field_validator("remind_days_before", mode="before")
     @classmethod
@@ -65,6 +74,34 @@ class DebtResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     closed_at: datetime | None
+
+
+class RepaymentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    mode: Literal["partial", "full"] = "partial"
+    amount: Money | None = None
+    repayment_date: IsoDate
+    note: str | None = Field(default=None, pattern=r"^[^\x00]*$")
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def ignore_amount_for_full_repayment(cls, value: object, info: ValidationInfo) -> object:
+        return None if info.data.get("mode") == "full" else value
+
+
+class RepaymentResponse(BaseModel):
+    id: int
+    debt_id: int
+    amount: str
+    repayment_date: date
+    note: str | None
+    created_at: datetime
+
+
+class RepaymentResultResponse(BaseModel):
+    repayment: RepaymentResponse
+    debt: DebtResponse
 
 
 class DebtHistoryItem(BaseModel):
