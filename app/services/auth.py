@@ -105,6 +105,22 @@ def _hash_refresh_token(token: str) -> str:
     return sha256(token.encode()).hexdigest()
 
 
+def get_user_profile(session: Session, user_id: int) -> UserPublic:
+    user = session.get(User, user_id)
+    if user is None:
+        raise Unauthorized
+    return _public_user(user)
+
+
+def _public_user(user: User) -> UserPublic:
+    return UserPublic(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        created_at=user.created_at.astimezone(UTC),
+    )
+
+
 def logout_session(
     session: Session, user_id: int, session_id: int, request: RefreshRequest
 ) -> None:
@@ -142,10 +158,5 @@ def _issue_tokens(
     return AuthTokensResponse(
         access_token=access_token,
         refresh_token=refresh_token,
-        user=UserPublic(
-            id=user.id,
-            name=user.name,
-            email=user.email,
-            created_at=user.created_at.astimezone(UTC),
-        ),
+        user=_public_user(user),
     )
