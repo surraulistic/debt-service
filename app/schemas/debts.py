@@ -73,3 +73,11 @@ class DebtListQuery(BaseModel):
 class DebtListResponse(BaseModel):
     total: int
     items: list[DebtResponse]
+
+
+class DebtSummaryResponse(BaseModel):
+    direction: Direction
+    total_remaining: str
+    active_count: int
+    overdue_count: int
+    closed_count: int
