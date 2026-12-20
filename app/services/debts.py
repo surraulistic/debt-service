@@ -2,8 +2,9 @@ from datetime import UTC, date, time
 
 from sqlalchemy.orm import Session
 
-from app.errors import Unauthorized
+from app.errors import DebtNotFound, Unauthorized
 from app.repositories.debts import (
+    find_owned_debt,
     get_debt_totals,
     get_owner_today,
     insert_debt,
@@ -70,6 +71,14 @@ def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResp
         )
         insert_debt(session, debt)
         return debt_response(debt, today)
+
+
+def get_debt(session: Session, user_id: int, debt_id: int) -> DebtResponse:
+    today = _require_owner_today(session, user_id)
+    debt = find_owned_debt(session, user_id, debt_id)
+    if debt is None:
+        raise DebtNotFound
+    return debt_response(debt, today)
 
 
 def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListResponse:

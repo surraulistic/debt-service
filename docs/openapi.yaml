@@ -992,12 +992,27 @@ paths:
         schema:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 9223372036854775807
     get:
       tags: [Debts]
       summary: Карточка долга
+      description: Для чужого и отсутствующего долга возвращается 404 с кодом debt_not_found.
       security:
         - BearerAuth: []
       responses:
+        '422':
+          description: Некорректный идентификатор долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Детали долга
           content:
@@ -1006,8 +1021,16 @@ paths:
                 $ref: '#/components/schemas/Debt'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Долг не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       tags: [Debts]
       summary: Редактирование долга
