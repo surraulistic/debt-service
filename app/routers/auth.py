@@ -1,17 +1,24 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_db_session
-from app.schemas.auth import AuthTokensResponse, LoginRequest, RegisterRequest
+from app.schemas.auth import (
+    AuthTokensResponse,
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+)
 from app.schemas.errors import ErrorResponse
 from app.services.auth import (
     EmailAlreadyExists,
     InvalidCredentials,
+    InvalidRefreshToken,
     login_account,
+    refresh_session,
     register_account,
 )
 from config import ApiSettings
@@ -69,6 +76,37 @@ def login(
             code="invalid_credentials", message="Неверная электронная почта или пароль"
         )
         return JSONResponse(status_code=401, content=body.model_dump())
+
+
+@router.post(
+    "/refresh",
+    response_model=AuthTokensResponse,
+    responses={
+        401: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def refresh(
+    request: RefreshRequest,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
+) -> AuthTokensResponse | JSONResponse:
+    signing_key = _get_signing_key()
+    if signing_key is None:
+        return _auth_unavailable("Обновление сессии временно недоступно")
+
+    try:
+        tokens = refresh_session(session, request, signing_key)
+    except InvalidRefreshToken:
+        body = ErrorResponse(
+            code="invalid_refresh_token",
+            message="Сессия истекла или завершена. Войдите снова.",
+        )
+        return JSONResponse(status_code=401, content=body.model_dump())
+
+    response.headers["Cache-Control"] = "no-store"
+    return tokens
 
 
 def _get_signing_key() -> bytes | None:

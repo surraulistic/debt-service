@@ -635,6 +635,7 @@ paths:
     post:
       tags: [Auth]
       summary: Обновление пары токенов
+      description: При успешном обновлении предыдущий refresh-токен отзывается.
       requestBody:
         required: true
         content:
@@ -649,7 +650,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthTokensResponse'
         '401':
-          description: Недействительный или просроченный refresh token
+          description: Просроченный, отозванный или неизвестный refresh-токен (`invalid_refresh_token`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации запроса
           content:
             application/json:
               schema:
