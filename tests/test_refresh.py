@@ -8,7 +8,7 @@ from uuid import uuid4
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.main import app
 from db.connector import SessionLocal
@@ -92,7 +92,9 @@ def test_refresh_rejects_expired_and_unknown_tokens(refresh_client, registered_s
         token = session.scalars(
             select(RefreshToken).where(RefreshToken.user_id == user_id)
         ).one()
-        token.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        token.expires_at = session.scalar(select(func.clock_timestamp())) - timedelta(
+            seconds=1
+        )
 
     for rejected_token in (previous, token_urlsafe(32)):
         response = client.post(REFRESH_PATH, json={"refresh_token": rejected_token})

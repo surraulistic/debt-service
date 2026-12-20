@@ -15,6 +15,7 @@ from db.models import RefreshToken, User
 LOGOUT_PATH = "/api/v1/auth/logout"
 REFRESH_PATH = "/api/v1/auth/refresh"
 PASSWORD = "DemoPassword42"
+DEBT_PAYLOAD = {"direction": "i_owe", "counterparty_name": "Тест", "amount": "100.00"}
 
 
 @pytest.fixture
@@ -58,10 +59,22 @@ def test_logout_revokes_only_the_given_session(logout_client, register):
     payload = {"refresh_token": account["refresh_token"]}
     headers = {"Authorization": f"Bearer {account['access_token']}"}
 
-    for _ in range(2):
-        response = client.post(LOGOUT_PATH, json=payload, headers=headers)
-        assert response.status_code == 204
-        assert response.content == b""
+    response = client.post(LOGOUT_PATH, json=payload, headers=headers)
+    assert response.status_code == 204
+    assert response.content == b""
+    assert client.post(LOGOUT_PATH, json=payload, headers=headers).status_code == 401
+    assert (
+        client.post("/api/v1/debts", json=DEBT_PAYLOAD, headers=headers).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/v1/debts",
+            json=DEBT_PAYLOAD,
+            headers={"Authorization": f"Bearer {another_session['access_token']}"},
+        ).status_code
+        == 201
+    )
 
     with SessionLocal() as session:
         token = session.scalars(
@@ -85,9 +98,11 @@ def test_logout_requires_a_valid_access_token(logout_client, register):
     client, secret = logout_client
     account = register()
     now = datetime.now(UTC)
+    claims = jwt.decode(account["access_token"], secret, algorithms=["HS256"])
     expired = jwt.encode(
         {
             "sub": str(account["user"]["id"]),
+            "sid": claims["sid"],
             "iat": now - timedelta(minutes=16),
             "exp": now - timedelta(minutes=1),
         },
@@ -110,6 +125,25 @@ def test_logout_requires_a_valid_access_token(logout_client, register):
     assert client.post(REFRESH_PATH, json=payload).status_code == 200
 
 
+def test_refresh_invalidates_only_previous_access_token(logout_client, register):
+    client, _ = logout_client
+    account = register()
+    refreshed = client.post(
+        REFRESH_PATH, json={"refresh_token": account["refresh_token"]}
+    )
+    assert refreshed.status_code == 200
+    for access_token, expected in (
+        (account["access_token"], 401),
+        (refreshed.json()["access_token"], 201),
+    ):
+        result = client.post(
+            "/api/v1/debts",
+            json=DEBT_PAYLOAD,
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        assert result.status_code == expected
+
+
 def test_logout_does_not_revoke_another_users_token(logout_client, register):
     client, _ = logout_client
     account = register()
@@ -120,7 +154,7 @@ def test_logout_does_not_revoke_another_users_token(logout_client, register):
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
 
-    assert response.status_code == 204
+    assert response.status_code == 401
     for user in (account, another_account):
         assert (
             client.post(

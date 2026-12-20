@@ -671,7 +671,7 @@ paths:
     post:
       tags: [Auth]
       summary: Выход из аккаунта и отзыв refresh-токена
-      description: Отзывает переданный refresh-токен текущего пользователя. Повторный выход безопасен, остальные сессии сохраняются.
+      description: Завершает текущую сессию, отзывает её refresh и access токены. Остальные сессии сохраняются.
       security:
         - BearerAuth: []
       requestBody:
