@@ -21,6 +21,7 @@ from app.errors import (
 )
 from app.routers.auth import router as auth_router
 from app.routers.debts import router as debts_router
+from app.routers.me import router as me_router
 from config import ApiSettings
 
 app = FastAPI(title="Ladno")
@@ -40,6 +41,7 @@ app.add_exception_handler(InvalidRepaymentAmount, invalid_repayment_amount_respo
 app.add_exception_handler(DebtAlreadyClosed, debt_already_closed_response)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(debts_router, prefix="/api/v1")
+app.include_router(me_router, prefix="/api/v1")
 
 
 @app.get("/health")
