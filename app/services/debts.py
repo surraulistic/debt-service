@@ -1,9 +1,10 @@
-from datetime import UTC, date, time
+from datetime import UTC, date, datetime, time
 
 from sqlalchemy.orm import Session
 
-from app.errors import DebtNotFound, Unauthorized
+from app.errors import DebtClosed, DebtNotFound, InvalidDebtAmount, Unauthorized
 from app.repositories.debts import (
+    cancel_pending_reminders,
     find_owned_debt,
     get_debt_totals,
     get_owner_today,
@@ -14,11 +15,14 @@ from app.schemas.debts import (
     DebtCreate,
     DebtListQuery,
     DebtListResponse,
+    DebtPatch,
     DebtResponse,
     DebtSummaryResponse,
     Direction,
 )
 from db.models import Debt
+
+REMINDER_FIELDS = {"due_date", "remind_enabled", "remind_days_before", "remind_time"}
 
 
 def _require_owner_today(session: Session, user_id: int) -> date:
@@ -79,6 +83,46 @@ def get_debt(session: Session, user_id: int, debt_id: int) -> DebtResponse:
     if debt is None:
         raise DebtNotFound
     return debt_response(debt, today)
+
+
+def update_debt(
+    session: Session, user_id: int, debt_id: int, request: DebtPatch
+) -> DebtResponse:
+    with session.begin():
+        today = _require_owner_today(session, user_id)
+        debt = find_owned_debt(session, user_id, debt_id, for_update=True)
+        if debt is None:
+            raise DebtNotFound
+        if debt.status == "closed":
+            raise DebtClosed
+
+        changes = request.model_dump(exclude_unset=True)
+        if changes.get("remind_time"):
+            changes["remind_time"] = time.fromisoformat(changes["remind_time"])
+        if changes.get("comment") == "":
+            changes["comment"] = None
+        changes = {k: v for k, v in changes.items() if getattr(debt, k) != v}
+        if not changes:
+            return debt_response(debt, today)
+
+        now = datetime.now(UTC)
+        if "initial_amount" in changes:
+            amount = changes["initial_amount"]
+            repaid = debt.initial_amount - debt.remaining_amount
+            if amount <= 0 or amount < repaid:
+                raise InvalidDebtAmount
+            debt.remaining_amount = amount - repaid
+            if debt.remaining_amount == 0:
+                debt.status = "closed"
+                debt.closed_at = now
+
+        for field, value in changes.items():
+            setattr(debt, field, value)
+        debt.updated_at = now
+        if debt.status == "closed" or REMINDER_FIELDS.intersection(changes):
+            cancel_pending_reminders(session, debt.id)
+        session.flush()
+        return debt_response(debt, today)
 
 
 def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListResponse:
