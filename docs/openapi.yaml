@@ -342,6 +342,7 @@ components:
 
     DebtCreate:
       type: object
+      additionalProperties: false
       required: [direction, counterparty_name, amount]
       properties:
         direction:
@@ -375,15 +376,17 @@ components:
           nullable: true
           items:
             type: integer
+            enum: [0, 1, 2, 3, 7, 14, 30]
           example: [1]
         remind_time:
           type: string
           nullable: true
-          pattern: '^\d{2}:\d{2}$'
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
           example: "09:00"
 
     DebtPatch:
       type: object
+      additionalProperties: false
       properties:
         direction:
           $ref: '#/components/schemas/DebtDirection'
@@ -436,21 +439,26 @@ components:
         direction:
           $ref: '#/components/schemas/DebtDirection'
         total_remaining:
+          description: Сумма остатков по открытым долгам в рублях, при отсутствии долгов "0.00".
           type: string
           example: "4500.00"
         active_count:
+          description: Все открытые долги, включая просроченные и бессрочные.
           type: integer
           example: 3
         overdue_count:
+          description: Открытые долги со сроком раньше текущей даты владельца.
           type: integer
           example: 1
         closed_count:
+          description: Число закрытых долгов для отображения архива.
           type: integer
           example: 6
 
     RepaymentCreate:
       type: object
       required: [repayment_date]
+      additionalProperties: false
       properties:
         mode:
           type: string
@@ -663,6 +671,7 @@ paths:
     post:
       tags: [Auth]
       summary: Обновление пары токенов
+      description: При успешном обновлении предыдущий refresh-токен отзывается.
       requestBody:
         required: true
         content:
@@ -677,7 +686,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthTokensResponse'
         '401':
-          description: Недействительный или просроченный refresh token
+          description: Просроченный, отозванный или неизвестный refresh-токен (`invalid_refresh_token`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации запроса
           content:
             application/json:
               schema:
@@ -687,6 +702,7 @@ paths:
     post:
       tags: [Auth]
       summary: Выход из аккаунта и отзыв refresh-токена
+      description: Завершает текущую сессию, отзывает её refresh и access токены. Остальные сессии сохраняются.
       security:
         - BearerAuth: []
       requestBody:
@@ -700,6 +716,12 @@ paths:
           description: Сессия завершена
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Ошибка валидации запроса
           content:
             application/json:
               schema:
@@ -882,6 +904,18 @@ paths:
           schema:
             $ref: '#/components/schemas/DebtDirection'
       responses:
+        '422':
+          description: Направление отсутствует или не поддерживается
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Сводка
           content:
@@ -907,6 +941,7 @@ paths:
           schema:
             $ref: '#/components/schemas/DebtDirection'
         - name: state
+          description: По умолчанию открытые долги с просроченными. Для архива укажите closed.
           in: query
           schema:
             type: string
@@ -930,6 +965,7 @@ paths:
           schema:
             type: string
         - name: sort
+          description: При сортировке по сроку бессрочные долги идут последними. Сумма сортируется по остатку.
           in: query
           schema:
             type: string
@@ -946,9 +982,22 @@ paths:
           in: query
           schema:
             type: integer
+            maximum: 9223372036854775807
             minimum: 0
             default: 0
       responses:
+        '422':
+          description: Некорректные параметры списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Список долгов
           content:
@@ -979,6 +1028,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Debt'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Не авторизован
           content:
@@ -1000,12 +1055,27 @@ paths:
         schema:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 9223372036854775807
     get:
       tags: [Debts]
       summary: Карточка долга
+      description: Для чужого и отсутствующего долга возвращается 404 с кодом debt_not_found.
       security:
         - BearerAuth: []
       responses:
+        '422':
+          description: Некорректный идентификатор долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Детали долга
           content:
@@ -1027,6 +1097,9 @@ paths:
     patch:
       tags: [Debts]
       summary: Редактирование долга
+      description: |
+        Меняются только переданные поля. Чтобы снять срок, передайте null в due_date.
+        При равенстве initial_amount и уже возвращённой суммы долг закрывается.
       security:
         - BearerAuth: []
       requestBody:
@@ -1036,6 +1109,18 @@ paths:
             schema:
               $ref: '#/components/schemas/DebtPatch'
       responses:
+        '422':
+          description: Некорректный идентификатор или поля долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Обновленный долг
           content:
@@ -1069,9 +1154,25 @@ paths:
     delete:
       tags: [Debts]
       summary: Удаление долга
+      description: |
+        Владелец может удалить открытый или закрытый долг вместе с возвратами,
+        уведомлениями и напоминаниями. Для чужого или отсутствующего долга
+        возвращается 404 с кодом debt_not_found.
       security:
         - BearerAuth: []
       responses:
+        '422':
+          description: Некорректный идентификатор долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '204':
           description: Долг удален
         '401':
@@ -1095,9 +1196,16 @@ paths:
         schema:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 9223372036854775807
     post:
       tags: [Repayments]
       summary: Запись частичного или полного возврата
+      description: |
+        В режиме full сервер записывает весь текущий остаток.
+        В режиме partial укажите положительную сумму не больше остатка.
+        При нулевом остатке долг закрывается. Повторный возврат по закрытому
+        долгу вернёт 409 debt_already_closed, неверная сумма — 400 invalid_repayment_amount.
       security:
         - BearerAuth: []
       requestBody:
@@ -1107,6 +1215,18 @@ paths:
             schema:
               $ref: '#/components/schemas/RepaymentCreate'
       responses:
+        '422':
+          description: Некорректный идентификатор или поля возврата
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '201':
           description: Возврат записан
           content:
@@ -1146,12 +1266,31 @@ paths:
         schema:
           type: integer
           format: int64
+          minimum: 1
+          maximum: 9223372036854775807
     get:
       tags: [Repayments]
       summary: История событий и возвратов по долгу
+      description: |
+        Записи отсортированы от новых к старым по created_at.
+        Для возврата event_date содержит дату, которую указал пользователь.
+        Даты остальных событий определяются в часовом поясе владельца.
+        Чужой и отсутствующий долг возвращают 404 с кодом debt_not_found.
       security:
         - BearerAuth: []
       responses:
+        '422':
+          description: Некорректный идентификатор долга
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Хронологическая история
           content:
