@@ -858,6 +858,7 @@ paths:
           schema:
             $ref: '#/components/schemas/DebtDirection'
         - name: state
+          description: По умолчанию открытые долги с просроченными. Для архива укажите closed.
           in: query
           schema:
             type: string
@@ -865,15 +866,23 @@ paths:
             default: active
         - name: status
           in: query
+          description: |
+            Фильтр по состоянию срока:
+            - overdue: просрочен (today > due_date)
+            - due_soon: скоро возврат (0 <= due_date - today <= 3)
+            - in_time: в срок (due_date - today > 3)
+            - no_due_date: бессрочный (due_date IS NULL)
+            - active / closed: общее состояние
           schema:
             type: string
-            enum: [active, overdue, no_due_date, closed]
+            enum: [overdue, due_soon, in_time, no_due_date, active, closed]
         - name: search
           in: query
           description: Поиск без учета регистра по имени и комментарию
           schema:
             type: string
         - name: sort
+          description: При сортировке по сроку бессрочные долги идут последними. Сумма сортируется по остатку.
           in: query
           schema:
             type: string
@@ -890,9 +899,22 @@ paths:
           in: query
           schema:
             type: integer
+            maximum: 9223372036854775807
             minimum: 0
             default: 0
       responses:
+        '422':
+          description: Некорректные параметры списка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Авторизация временно недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Список долгов
           content:
@@ -901,6 +923,10 @@ paths:
                 $ref: '#/components/schemas/DebtListResponse'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags: [Debts]
       summary: Создание долга

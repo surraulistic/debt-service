@@ -3,8 +3,8 @@ from datetime import UTC, date, time
 from sqlalchemy.orm import Session
 
 from app.errors import Unauthorized
-from app.repositories.debts import get_owner_today, insert_debt
-from app.schemas.debts import DebtCreate, DebtResponse
+from app.repositories.debts import get_owner_today, insert_debt, list_debts
+from app.schemas.debts import DebtCreate, DebtListQuery, DebtListResponse, DebtResponse
 from db.models import Debt
 
 
@@ -53,3 +53,15 @@ def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResp
         )
         insert_debt(session, debt)
         return debt_response(debt, today)
+
+
+def get_debts(session: Session, user_id: int, query: DebtListQuery) -> DebtListResponse:
+    today = get_owner_today(session, user_id)
+    if today is None:
+        raise Unauthorized
+
+    total, debts = list_debts(session, user_id, today, query)
+    return DebtListResponse(
+        total=total,
+        items=[debt_response(debt, today) for debt in debts],
+    )
