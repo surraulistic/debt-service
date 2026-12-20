@@ -119,6 +119,7 @@ CREATE TABLE scheduled_reminders (
     id              BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     debt_id         BIGINT      NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
     trigger_type    VARCHAR(32) NOT NULL,
+    days_before     SMALLINT    NOT NULL DEFAULT 0,
     target_due_date DATE        NOT NULL,
     remind_at       TIMESTAMPTZ NOT NULL,
     status          VARCHAR(16) NOT NULL DEFAULT 'pending',
@@ -127,12 +128,17 @@ CREATE TABLE scheduled_reminders (
 
     CONSTRAINT chk_sched_trigger_type
         CHECK (trigger_type IN ('before_due', 'on_due', 'overdue_first_day')),
+    CONSTRAINT chk_sched_days_before
+        CHECK (
+            (trigger_type = 'before_due' AND days_before IN (1, 2, 3, 7, 14, 30))
+            OR (trigger_type <> 'before_due' AND days_before = 0)
+        ),
     CONSTRAINT chk_sched_status
         CHECK (status IN ('pending', 'sent', 'cancelled'))
 );
 
 CREATE UNIQUE INDEX uq_sched_active_trigger
-    ON scheduled_reminders (debt_id, trigger_type, target_due_date)
+    ON scheduled_reminders (debt_id, trigger_type, target_due_date, days_before)
     WHERE status IN ('pending', 'sent');
 
 CREATE INDEX idx_sched_due_pending

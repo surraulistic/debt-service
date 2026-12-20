@@ -72,6 +72,7 @@ Table scheduled_reminders {
   id bigint [pk, increment]
   debt_id bigint [not null, ref: > debts.id]
   trigger_type varchar(32) [not null, note: 'before_due | on_due | overdue_first_day']
+  days_before smallint [not null, default: 0, note: 'before_due: 1, 2, 3, 7, 14, 30; on_due, overdue_first_day: 0']
   target_due_date date [not null]
   remind_at timestamptz [not null]
   status varchar(16) [not null, default: 'pending', note: 'pending | sent | cancelled']
