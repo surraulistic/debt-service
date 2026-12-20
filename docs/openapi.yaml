@@ -3,9 +3,15 @@ info:
   title: Ladno REST API
   version: 0.1.0
   description: |
-    Черновик контракта REST API для сервиса учета долгов Ladno (веб и Android).
+    Согласованный контракт REST API для сервиса личного учета долгов Ladno (веб-клиент на React и Android-клиент).
+
+    Базовый префикс: все методы контракта публикуются под `/api/v1` (системный healthcheck `GET /health` остается без префикса).
+    Авторизация: `Authorization: Bearer <access_token>`. Access-токен живет 15 минут, refresh-токен - 30 дней с отзывом при `POST /auth/logout` и `POST /auth/password/change`.
+    Деньги: суммы передаются в рублях, в ответах всегда строка с двумя знаками после запятой (`"3400.00"`), на вход допускается строка или число (`> 0`).
+    Даты и время: даты - ISO `YYYY-MM-DD`, время дня - `HH:MM`, timestamps - UTC ISO 8601 (`...Z`). Просрочка и расписание напоминаний считаются в `user_settings.timezone` (по умолчанию `Europe/Moscow`).
+    Ошибки: любой ответ `4xx`/`5xx` возвращается в едином формате `ErrorResponse` (`code`, `message`, `details`), включая ошибки валидации `422`.
 servers:
-  - url: http://localhost:8000/api/v1
+  - url: http://127.0.0.1:8000/api/v1
     description: Local dev
   - url: http://91.231.219.132/api/v1
     description: Test server
@@ -162,6 +168,14 @@ components:
           minLength: 8
           maxLength: 128
 
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          example: Пароль изменен
+
     UserSettings:
       type: object
       required:
@@ -253,6 +267,7 @@ components:
     DebtComputedStatus:
       type: string
       enum: [active, overdue, closed]
+      description: Вычисляется при чтении от due_date и timezone пользователя (overdue при today > due_date)
 
     Debt:
       type: object
@@ -515,8 +530,11 @@ components:
           type: string
           example: Записан возврат
         amount:
-          type: string
+          oneOf:
+            - type: string
+            - type: number
           nullable: true
+          description: Сумма частичного возврата (обязательна при mode=partial, игнорируется при mode=full)
           example: "2000.00"
         note:
           type: string
@@ -759,6 +777,10 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Пароль не соответствует требованиям
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /auth/password/change:
     post:
@@ -776,12 +798,28 @@ paths:
       responses:
         '200':
           description: Пароль изменен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
         '400':
           description: Текущий пароль указан неверно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Новый пароль не соответствует требованиям
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /me:
     get:
@@ -798,6 +836,10 @@ paths:
                 $ref: '#/components/schemas/UserPublic'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /me/settings:
     get:
@@ -814,6 +856,10 @@ paths:
                 $ref: '#/components/schemas/UserSettings'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       tags: [Me]
       summary: Изменение настроек пользователя
@@ -834,8 +880,16 @@ paths:
                 $ref: '#/components/schemas/UserSettings'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Некорректные значения настроек
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /debts/summary:
     get:
@@ -1290,6 +1344,10 @@ paths:
                 $ref: '#/components/schemas/NotificationsListResponse'
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /notifications/read:
     patch:
@@ -1320,3 +1378,7 @@ paths:
                     example: 0
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
