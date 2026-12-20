@@ -10,6 +10,7 @@ from psycopg.errors import UniqueViolation
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.errors import Unauthorized
 from app.repositories.auth import (
     create_account,
     create_refresh_token,
@@ -104,12 +105,24 @@ def _hash_refresh_token(token: str) -> str:
     return sha256(token.encode()).hexdigest()
 
 
+def logout_session(
+    session: Session, user_id: int, session_id: int, request: RefreshRequest
+) -> None:
+    token_hash = _hash_refresh_token(request.refresh_token.get_secret_value())
+    with session.begin():
+        revoked_user = revoke_active_refresh_token(
+            session, token_hash, user_id=user_id, session_id=session_id
+        )
+        if revoked_user is None:
+            raise Unauthorized
+
+
 def _issue_tokens(
     session: Session, user: User, signing_key: bytes
 ) -> AuthTokensResponse:
     now = datetime.now(UTC)
     refresh_token = token_urlsafe(32)
-    create_refresh_token(
+    session_id = create_refresh_token(
         session,
         user_id=user.id,
         token_hash=_hash_refresh_token(refresh_token),
@@ -121,6 +134,7 @@ def _issue_tokens(
             "iat": now,
             "exp": now + ACCESS_TOKEN_LIFETIME,
             "jti": uuid4().hex,
+            "sid": str(session_id),
         },
         signing_key,
         algorithm="HS256",

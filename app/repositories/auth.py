@@ -24,23 +24,44 @@ def find_account_by_email(session: Session, email: str) -> User | None:
     return session.scalar(select(User).where(func.lower(User.email) == email))
 
 
-def revoke_active_refresh_token(session: Session, token_hash: str) -> int | None:
-    statement = (
-        update(RefreshToken)
-        .where(
-            RefreshToken.token_hash == token_hash,
-            RefreshToken.revoked_at.is_(None),
-            RefreshToken.expires_at > func.clock_timestamp(),
-        )
-        .values(revoked_at=func.clock_timestamp())
-        .returning(RefreshToken.user_id)
+def revoke_active_refresh_token(
+    session: Session,
+    token_hash: str,
+    *,
+    user_id: int | None = None,
+    session_id: int | None = None,
+) -> int | None:
+    statement = update(RefreshToken).where(
+        RefreshToken.token_hash == token_hash,
+        RefreshToken.revoked_at.is_(None),
+        RefreshToken.expires_at > func.clock_timestamp(),
     )
-    return session.scalar(statement)
+    if user_id is not None:
+        statement = statement.where(RefreshToken.user_id == user_id)
+    if session_id is not None:
+        statement = statement.where(RefreshToken.id == session_id)
+
+    return session.scalar(
+        statement.values(revoked_at=func.clock_timestamp()).returning(
+            RefreshToken.user_id
+        )
+    )
 
 
 def create_refresh_token(
     session: Session, *, user_id: int, token_hash: str, expires_at: datetime
-) -> None:
-    session.add(
-        RefreshToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
+) -> int:
+    token = RefreshToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
+    session.add(token)
+    session.flush()
+    return token.id
+
+
+def is_active_refresh_session(session: Session, user_id: int, session_id: int) -> bool:
+    statement = select(RefreshToken.id).where(
+        RefreshToken.id == session_id,
+        RefreshToken.user_id == user_id,
+        RefreshToken.revoked_at.is_(None),
+        RefreshToken.expires_at > func.clock_timestamp(),
     )
+    return session.scalar(statement) is not None

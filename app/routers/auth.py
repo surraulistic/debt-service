@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_db_session
+from app.dependencies import AuthenticatedSession, get_current_session, get_db_session
 from app.schemas.auth import (
     AuthTokensResponse,
     LoginRequest,
@@ -18,6 +18,7 @@ from app.services.auth import (
     InvalidCredentials,
     InvalidRefreshToken,
     login_account,
+    logout_session,
     refresh_session,
     register_account,
 )
@@ -38,19 +39,23 @@ logger = logging.getLogger(__name__)
     },
 )
 def register(
-    request: RegisterRequest, session: Annotated[Session, Depends(get_db_session)]
+    request: RegisterRequest,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
 ) -> AuthTokensResponse | JSONResponse:
     signing_key = _get_signing_key()
     if signing_key is None:
         return _auth_unavailable("Регистрация временно недоступна")
 
     try:
-        return register_account(session, request, signing_key)
+        tokens = register_account(session, request, signing_key)
     except EmailAlreadyExists:
         body = ErrorResponse(
             code="email_already_exists", message="Аккаунт с такой почтой уже существует"
         )
         return JSONResponse(status_code=409, content=body.model_dump())
+    response.headers["Cache-Control"] = "no-store"
+    return tokens
 
 
 @router.post(
@@ -63,19 +68,23 @@ def register(
     },
 )
 def login(
-    request: LoginRequest, session: Annotated[Session, Depends(get_db_session)]
+    request: LoginRequest,
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
 ) -> AuthTokensResponse | JSONResponse:
     signing_key = _get_signing_key()
     if signing_key is None:
         return _auth_unavailable("Вход временно недоступен")
 
     try:
-        return login_account(session, request, signing_key)
+        tokens = login_account(session, request, signing_key)
     except InvalidCredentials:
         body = ErrorResponse(
             code="invalid_credentials", message="Неверная электронная почта или пароль"
         )
         return JSONResponse(status_code=401, content=body.model_dump())
+    response.headers["Cache-Control"] = "no-store"
+    return tokens
 
 
 @router.post(
@@ -107,6 +116,24 @@ def refresh(
 
     response.headers["Cache-Control"] = "no-store"
     return tokens
+
+
+@router.post(
+    "/logout",
+    status_code=204,
+    responses={
+        401: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def logout(
+    request: RefreshRequest,
+    current: Annotated[AuthenticatedSession, Depends(get_current_session)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> Response:
+    logout_session(session, current.user_id, current.session_id, request)
+    return Response(status_code=204)
 
 
 def _get_signing_key() -> bytes | None:
