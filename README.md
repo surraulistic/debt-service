@@ -9,6 +9,10 @@
 - PostgreSQL 16+
 - SQLAlchemy 2.0 + Alembic
 
+## Тестовый стенд
+
+[Веб-клиент](https://ladno.apsny.dev/) и [Swagger UI](https://ladno.apsny.dev/docs) доступны с разрешённых IP. [Конфигурация, запуск и проверка стенда](docs/test-environment.md).
+
 ## Локальный запуск
 
 Понадобятся Python 3.12+, `uv` и Docker с Compose. Команды выполняются из корня репозитория.
@@ -60,7 +64,7 @@ curl -fsS http://127.0.0.1:8000/health
 
 После миграций запустите из корня проекта `uv run --locked python -m background.reminders`. Команда выполняет один проход и пишет результат в лог. FastAPI и браузер для этого не нужны. События сохраняются в `notifications`. Доставка через Web Push и почту пока не подключена.
 
-Для запуска каждые пять минут добавьте строку в crontab пользователя приложения. Замените `/srv/debt-service` на путь к проекту с подготовленной `.venv` и файлом `.env`. Пользователю нужна запись в каталог логов.
+На тестовом стенде расписание уже настроено через `ladno-reminders.timer`. Для запуска на другой машине без systemd можно добавить строку в crontab пользователя приложения. Замените `/srv/debt-service` на путь к проекту с подготовленной `.venv` и файлом `.env`. Пользователю нужна запись в каталог логов.
 
 ```cron
 */5 * * * * cd /srv/debt-service && .venv/bin/python -m background.reminders >> "$HOME/ladno-reminders.log" 2>&1
