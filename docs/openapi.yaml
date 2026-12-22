@@ -13,7 +13,7 @@ info:
 servers:
   - url: http://127.0.0.1:8000/api/v1
     description: Local dev
-  - url: http://91.231.219.132/api/v1
+  - url: https://ladno.apsny.dev/api/v1
     description: Test server
 
 tags:
@@ -272,7 +272,10 @@ components:
     DebtComputedStatus:
       type: string
       enum: [active, overdue, closed]
-      description: Вычисляется при чтении от due_date и timezone пользователя (overdue при today > due_date)
+      description: |
+        При нулевом остатке долг закрыт (closed). Открытый долг становится просроченным
+        (overdue) на следующий календарный день после due_date в часовом поясе владельца.
+        Остальные открытые долги, включая бессрочные, имеют статус active.
 
     Debt:
       type: object
@@ -742,7 +745,7 @@ paths:
     post:
       tags: [Auth]
       summary: Запрос письма со ссылкой для сброса пароля
-      description: Ответ одинаков для известного и неизвестного email. TTL токена 5 минут, повторный запрос через 60 секунд.
+      description: Метод запланирован. Ответ одинаков для известного и неизвестного email. TTL токена 5 минут, повторный запрос через 60 секунд.
       requestBody:
         required: true
         content:
@@ -767,6 +770,7 @@ paths:
     post:
       tags: [Auth]
       summary: Установка нового пароля по одноразовому токену
+      description: Метод запланирован.
       requestBody:
         required: true
         content:
@@ -952,12 +956,11 @@ paths:
           schema:
             $ref: '#/components/schemas/DebtDirection'
         - name: state
-          description: По умолчанию открытые долги с просроченными. Для архива укажите closed.
+          description: active включает просроченные долги. Для архива укажите closed. Если state пропущен, status=closed выбирает архив, иначе возвращаются открытые долги.
           in: query
           schema:
             type: string
             enum: [active, closed]
-            default: active
         - name: status
           in: query
           description: |
@@ -966,7 +969,10 @@ paths:
             - due_soon: скоро возврат (0 <= due_date - today <= 3)
             - in_time: в срок (due_date - today > 3)
             - no_due_date: бессрочный (due_date IS NULL)
-            - active / closed: общее состояние
+            - active: открытые без просрочки, включая бессрочные
+            - closed: закрытые
+
+            Сроки вычисляются в часовом поясе владельца. Несовместимые state и status дают пустой список.
           schema:
             type: string
             enum: [overdue, due_soon, in_time, no_due_date, active, closed]
