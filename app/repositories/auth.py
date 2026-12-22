@@ -20,8 +20,19 @@ def create_account(
     return user
 
 
-def find_account_by_email(session: Session, email: str) -> User | None:
-    return session.scalar(select(User).where(func.lower(User.email) == email))
+def lock_account_by_email(session: Session, email: str) -> User | None:
+    statement = select(User).where(func.lower(User.email) == email).with_for_update()
+    return session.scalar(statement)
+
+
+def lock_account_by_id(session: Session, user_id: int) -> User | None:
+    return session.get(User, user_id, with_for_update=True)
+
+
+def find_refresh_token_user_id(session: Session, token_hash: str) -> int | None:
+    return session.scalar(
+        select(RefreshToken.user_id).where(RefreshToken.token_hash == token_hash)
+    )
 
 
 def revoke_active_refresh_token(
@@ -65,3 +76,11 @@ def is_active_refresh_session(session: Session, user_id: int, session_id: int) -
         RefreshToken.expires_at > func.clock_timestamp(),
     )
     return session.scalar(statement) is not None
+
+
+def revoke_all_sessions(session: Session, user_id: int) -> None:
+    session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=func.clock_timestamp())
+    )

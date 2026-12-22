@@ -9,10 +9,25 @@ from pydantic import (
     Field,
     SecretStr,
     StringConstraints,
-    field_validator,
 )
 
 NormalizedEmail = Annotated[EmailStr, Field(max_length=255), AfterValidator(str.lower)]
+
+
+def require_letter_and_digit(value: SecretStr) -> SecretStr:
+    password = value.get_secret_value()
+    if not re.search(r"[A-Za-zА-Яа-яЁё]", password) or not re.search(
+        r"[0-9]", password
+    ):
+        raise ValueError("Пароль должен содержать букву и цифру")
+    return value
+
+
+NewPassword = Annotated[
+    SecretStr,
+    Field(min_length=8, max_length=128),
+    AfterValidator(require_letter_and_digit),
+]
 
 
 class RegisterRequest(BaseModel):
@@ -23,17 +38,7 @@ class RegisterRequest(BaseModel):
         ),
     ]
     email: NormalizedEmail
-    password: SecretStr = Field(min_length=8, max_length=128)
-
-    @field_validator("password")
-    @classmethod
-    def require_letter_and_digit(cls, value: SecretStr) -> SecretStr:
-        password = value.get_secret_value()
-        if not re.search(r"[A-Za-zА-Яа-яЁё]", password) or not re.search(
-            r"[0-9]", password
-        ):
-            raise ValueError("Пароль должен содержать букву и цифру")
-        return value
+    password: NewPassword
 
 
 class LoginRequest(BaseModel):
@@ -43,6 +48,15 @@ class LoginRequest(BaseModel):
 
 class RefreshRequest(BaseModel):
     refresh_token: SecretStr
+
+
+class PasswordChangeBody(BaseModel):
+    current_password: SecretStr
+    new_password: NewPassword
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class UserPublic(BaseModel):
