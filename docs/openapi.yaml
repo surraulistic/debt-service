@@ -602,15 +602,21 @@ components:
 
     MarkNotificationsReadBody:
       type: object
+      additionalProperties: false
       properties:
         mark_all:
           type: boolean
           default: false
+          description: Отметить все непрочитанные уведомления пользователя
         notification_ids:
           type: array
+          description: Идентификаторы выбранных уведомлений при mark_all=false
+          default: []
           items:
             type: integer
             format: int64
+            minimum: 1
+            maximum: 9223372036854775807
 
 paths:
   /auth/register:
@@ -1314,6 +1320,7 @@ paths:
     get:
       tags: [Notifications]
       summary: Лента уведомлений
+      description: Уведомления текущего пользователя, от новых к старым. unread_count учитывает все его непрочитанные события независимо от фильтра и страницы.
       security:
         - BearerAuth: []
       parameters:
@@ -1334,6 +1341,7 @@ paths:
           schema:
             type: integer
             minimum: 0
+            maximum: 9223372036854775807
             default: 0
       responses:
         '200':
@@ -1348,11 +1356,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Некорректные параметры запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /notifications/read:
     patch:
       tags: [Notifications]
       summary: Отметка уведомлений о прочтении
+      description: Отмечает только непрочитанные уведомления текущего пользователя. Повторный запрос безопасен. Пустой список при mark_all=false возвращает текущий счётчик без изменений.
       security:
         - BearerAuth: []
       requestBody:
@@ -1378,6 +1393,12 @@ paths:
                     example: 0
         '401':
           description: Не авторизован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Некорректные значения запроса
           content:
             application/json:
               schema:
