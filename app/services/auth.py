@@ -7,6 +7,7 @@ import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from psycopg.errors import UniqueViolation
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,12 +15,17 @@ from app.errors import Unauthorized
 from app.repositories.auth import (
     create_account,
     create_refresh_token,
-    find_account_by_email,
+    find_refresh_token_user_id,
+    is_active_refresh_session,
+    lock_account_by_email,
+    lock_account_by_id,
     revoke_active_refresh_token,
+    revoke_all_sessions,
 )
 from app.schemas.auth import (
     AuthTokensResponse,
     LoginRequest,
+    PasswordChangeBody,
     RefreshRequest,
     RegisterRequest,
     UserPublic,
@@ -42,6 +48,14 @@ class InvalidCredentials(Exception):
 
 
 class InvalidRefreshToken(Exception):
+    pass
+
+
+class InvalidCurrentPassword(Exception):
+    pass
+
+
+class PasswordUnchanged(Exception):
     pass
 
 
@@ -72,7 +86,7 @@ def login_account(
     session: Session, request: LoginRequest, signing_key: bytes
 ) -> AuthTokensResponse:
     with session.begin():
-        user = find_account_by_email(session, request.email)
+        user = lock_account_by_email(session, request.email)
         password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
         try:
             password_hasher.verify(password_hash, request.password.get_secret_value())
@@ -90,12 +104,17 @@ def refresh_session(
 ) -> AuthTokensResponse:
     token_hash = _hash_refresh_token(request.refresh_token.get_secret_value())
     with session.begin():
-        user_id = revoke_active_refresh_token(session, token_hash)
+        user_id = find_refresh_token_user_id(session, token_hash)
         if user_id is None:
             raise InvalidRefreshToken
 
-        user = session.get(User, user_id)
+        # Account updates and session issuance serialize on the same row.
+        # Always acquire the account lock before updating refresh tokens.
+        user = lock_account_by_id(session, user_id)
         if user is None:
+            raise InvalidRefreshToken
+
+        if revoke_active_refresh_token(session, token_hash, user_id=user_id) is None:
             raise InvalidRefreshToken
 
         return _issue_tokens(session, user, signing_key)
@@ -126,11 +145,36 @@ def logout_session(
 ) -> None:
     token_hash = _hash_refresh_token(request.refresh_token.get_secret_value())
     with session.begin():
+        if lock_account_by_id(session, user_id) is None:
+            raise Unauthorized
         revoked_user = revoke_active_refresh_token(
             session, token_hash, user_id=user_id, session_id=session_id
         )
         if revoked_user is None:
             raise Unauthorized
+
+
+def change_password(
+    session: Session, user_id: int, session_id: int, request: PasswordChangeBody
+) -> None:
+    with session.begin():
+        user = lock_account_by_id(session, user_id)
+        if user is None or not is_active_refresh_session(session, user_id, session_id):
+            raise Unauthorized
+
+        try:
+            password_hasher.verify(
+                user.password_hash, request.current_password.get_secret_value()
+            )
+        except (InvalidHashError, VerificationError):
+            raise InvalidCurrentPassword from None
+
+        if request.new_password == request.current_password:
+            raise PasswordUnchanged
+
+        user.password_hash = password_hasher.hash(request.new_password.get_secret_value())
+        user.updated_at = func.clock_timestamp()
+        revoke_all_sessions(session, user_id)
 
 
 def _issue_tokens(

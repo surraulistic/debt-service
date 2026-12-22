@@ -9,14 +9,19 @@ from app.dependencies import AuthenticatedSession, get_current_session, get_db_s
 from app.schemas.auth import (
     AuthTokensResponse,
     LoginRequest,
+    MessageResponse,
+    PasswordChangeBody,
     RefreshRequest,
     RegisterRequest,
 )
-from app.schemas.errors import ErrorResponse
+from app.schemas.errors import ErrorDetail, ErrorResponse
 from app.services.auth import (
     EmailAlreadyExists,
     InvalidCredentials,
+    InvalidCurrentPassword,
     InvalidRefreshToken,
+    PasswordUnchanged,
+    change_password,
     login_account,
     logout_session,
     refresh_session,
@@ -134,6 +139,39 @@ def logout(
 ) -> Response:
     logout_session(session, current.user_id, current.session_id, request)
     return Response(status_code=204)
+
+
+@router.post(
+    "/password/change",
+    response_model=MessageResponse,
+    responses={
+        400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
+def password_change(
+    request: PasswordChangeBody,
+    current: Annotated[AuthenticatedSession, Depends(get_current_session)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> MessageResponse | JSONResponse:
+    try:
+        change_password(session, current.user_id, current.session_id, request)
+    except InvalidCurrentPassword:
+        body = ErrorResponse(
+            code="invalid_current_password", message="Текущий пароль указан неверно"
+        )
+        return JSONResponse(status_code=400, content=body.model_dump())
+    except PasswordUnchanged:
+        message = "Новый пароль должен отличаться от текущего"
+        body = ErrorResponse(
+            code="validation_error",
+            message=message,
+            details=[ErrorDetail(field="new_password", reason=message)],
+        )
+        return JSONResponse(status_code=422, content=body.model_dump())
+    return MessageResponse(message="Пароль изменен")
 
 
 def _get_signing_key() -> bytes | None:
