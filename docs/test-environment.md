@@ -14,7 +14,13 @@
 | systemd | Обе службы работают от пользователя `ladno` из `/opt/ladno/current/backend` |
 
 `ladno-api.service` запускает `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000`.
-Раз в пять минут `ladno-reminders.timer` запускает `ladno-reminders.service` с командой `.venv/bin/python -m background.reminders`. После успешного прохода служба завершается. Второе расписание в cron не требуется.
+Каждые пять минут cron запускает `ladno-reminders.service`. Служба выполняет один проход `.venv/bin/python -m background.reminders` от пользователя `ladno`. Таймер `ladno-reminders.timer` должен оставаться отключённым.
+
+Расписание хранится в `/etc/cron.d/ladno-reminders` (владелец `root:root`, права `0644`).
+
+```cron
+*/5 * * * * root /usr/bin/systemctl start ladno-reminders.service
+```
 
 ## Подготовка сборки
 
@@ -53,11 +59,13 @@ sudo systemctl restart ladno-api.service
 curl --retry 5 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
 ```
 
-После ответа `{"status":"ok"}` запустите таймер, если он ещё не активен, и проверьте время следующего запуска.
+После ответа `{"status":"ok"}` проверьте cron и дождитесь ближайшей минуты, кратной пяти. В журнале службы проверьте число созданных напоминаний и `errors=0`. Если срок отправки ещё не наступил, `created=0` допустимо.
 
 ```sh
-sudo systemctl start ladno-reminders.timer
-systemctl list-timers --all ladno-reminders.timer
+systemctl is-active cron
+sudo cat /etc/cron.d/ladno-reminders
+sudo journalctl -u cron --since '10 minutes ago' | grep -F ladno-reminders.service
+sudo journalctl -u ladno-reminders.service --since '10 minutes ago'
 ```
 
 Сертификат Let’s Encrypt продлевается вручную через DNS-01. После изменения настроек Nginx или замены сертификата выполните `sudo nginx -t && sudo systemctl reload nginx`.
