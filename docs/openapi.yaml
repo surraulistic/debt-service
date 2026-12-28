@@ -1216,7 +1216,8 @@ paths:
       summary: Запись частичного или полного возврата
       description: |
         В режиме full сервер записывает весь текущий остаток.
-        В режиме partial укажите положительную сумму не больше остатка.
+        В режиме partial укажите положительную сумму строго меньше остатка.
+        Каждый возврат добавляет событие repayment_recorded в ленту.
         При нулевом остатке долг закрывается. Повторный возврат по закрытому
         долгу вернёт 409 debt_already_closed, неверная сумма — 400 invalid_repayment_amount.
       security:
@@ -1247,7 +1248,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RepaymentResultResponse'
         '400':
-          description: Сумма <= 0 или превышает текущий остаток
+          description: Сумма частичного возврата не указана, меньше либо равна нулю или не меньше остатка
           content:
             application/json:
               schema:

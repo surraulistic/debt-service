@@ -39,7 +39,7 @@ from app.schemas.debts import (
     RepaymentResponse,
     RepaymentResultResponse,
 )
-from db.models import Debt, Repayment
+from db.models import Debt, Notification, Repayment
 
 REMINDER_FIELDS = {"due_date", "remind_enabled", "remind_days_before", "remind_time"}
 
@@ -195,9 +195,12 @@ def record_repayment(
         if debt.status == "closed":
             raise DebtAlreadyClosed
 
-        amount = debt.remaining_amount if request.mode == "full" else request.amount
-        if amount is None or amount <= 0 or amount > debt.remaining_amount:
-            raise InvalidRepaymentAmount
+        if request.mode == "full":
+            amount = debt.remaining_amount
+        else:
+            amount = request.amount
+            if amount is None or not 0 < amount < debt.remaining_amount:
+                raise InvalidRepaymentAmount
 
         now = datetime.now(UTC)
         repayment = Repayment(
@@ -215,6 +218,24 @@ def record_repayment(
             debt.closed_at = now
             cancel_pending_reminders(session, debt.id)
         session.flush()
+
+        paid = f"{amount:.2f}".replace(".", ",")
+        remaining = f"{debt.remaining_amount:.2f}".replace(".", ",")
+        session.add(
+            Notification(
+                user_id=user_id,
+                debt_id=debt.id,
+                event_type="repayment_recorded",
+                title=f"Записан возврат · {debt.counterparty_name}",
+                body=(
+                    f"Возвращено {paid} ₽. Долг закрыт."
+                    if debt.status == "closed"
+                    else f"Возвращено {paid} ₽. Осталось {remaining} ₽."
+                ),
+                dedup_key=f"debt:{debt.id}:repayment:{repayment.id}",
+                created_at=now,
+            )
+        )
 
         return RepaymentResultResponse(
             repayment=RepaymentResponse(

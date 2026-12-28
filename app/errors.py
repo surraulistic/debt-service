@@ -62,7 +62,7 @@ async def invalid_repayment_amount_response(
 ) -> JSONResponse:
     body = ErrorResponse(
         code="invalid_repayment_amount",
-        message="Сумма возврата должна быть больше нуля и не превышать остаток",
+        message="Сумма частичного возврата должна быть больше нуля и меньше остатка",
     )
     return JSONResponse(status_code=400, content=body.model_dump())
 

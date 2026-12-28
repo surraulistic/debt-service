@@ -170,7 +170,8 @@ def test_reschedule_and_cancel(client, owner, action):
         assert client.delete(url).status_code == 204
     assert run(owner, NOW + DAY) == (0, 0)
     assert not reminders(debt_id)
-    assert not events(owner)
+    expected = ["repayment_recorded"] if action == "close" else []
+    assert [event.event_type for event in events(owner)] == expected
 
 
 def test_concurrent_jobs(client, owner):
