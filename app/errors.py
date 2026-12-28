@@ -41,6 +41,10 @@ class DebtClosed(Exception):
     pass
 
 
+class InvalidDueDate(Exception):
+    pass
+
+
 class InvalidDebtAmount(Exception):
     pass
 
@@ -73,6 +77,18 @@ async def debt_already_closed_response(
 async def debt_closed_response(_request: Request, _error: DebtClosed) -> JSONResponse:
     body = ErrorResponse(code="debt_closed", message="Закрытый долг нельзя редактировать")
     return JSONResponse(status_code=409, content=body.model_dump())
+
+
+async def invalid_due_date_response(
+    _request: Request, _error: InvalidDueDate
+) -> JSONResponse:
+    reason = "Дата возврата не может быть раньше даты открытия долга"
+    body = ErrorResponse(
+        code="validation_error",
+        message=reason,
+        details=[ErrorDetail(field="due_date", reason=reason)],
+    )
+    return JSONResponse(status_code=422, content=body.model_dump())
 
 
 async def invalid_debt_amount_response(

@@ -43,11 +43,11 @@ def test_create_debt_without_due_date(client, owner):
         ) is None
 
 
-def test_overdue_uses_owner_date_and_preserves_settings(client, owner):
+def test_create_uses_owner_date_and_preserves_settings(client, owner):
     zone = "Pacific/Kiritimati"
     with SessionLocal.begin() as session:
         session.get(UserSettings, owner).timezone = zone
-    due_date = datetime.now(ZoneInfo(zone)).date() - timedelta(days=2)
+    due_date = datetime.now(ZoneInfo(zone)).date()
     payload = {
         "direction": "owed_to_me",
         "counterparty_name": "  Мария  ",
@@ -58,11 +58,15 @@ def test_overdue_uses_owner_date_and_preserves_settings(client, owner):
         "remind_days_before": [3, 1, 0],
         "remind_time": "08:05",
     }
+    yesterday = (due_date - timedelta(days=1)).isoformat()
+    rejected = client.post(PATH, json={**payload, "due_date": yesterday})
+    assert rejected.status_code == 422
+    assert rejected.json()["details"][0]["field"] == "due_date"
     response = client.post(PATH, json=payload)
     assert response.status_code == 201
     body = response.json()
-    assert body["status"] == "overdue"
-    assert body["overdue_days"] == 2
+    assert body["status"] == "active"
+    assert body["overdue_days"] == 0
     assert body["initial_amount"] == body["remaining_amount"] == "12.50"
     assert body["counterparty_name"] == "Мария"
     assert body["comment"] == "За билеты"
@@ -91,6 +95,7 @@ def test_invalid_debts_are_not_saved(client, owner):
         ("amount", -1),
         ("amount", "0.001"),
         ("amount", "10000000000.00"),
+        ("due_date", "1990-01-01"),
         ("due_date", "2026-02-29"),
         ("due_date", "1672531200"),
         ("remind_days_before", [4]),

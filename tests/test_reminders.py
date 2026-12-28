@@ -15,18 +15,24 @@ DAY = timedelta(days=1)
 
 
 def create_debt(client, **options):
+    due_date = options.pop("due_date", "2026-12-16")
     response = client.post(
         PATH,
         json={
             "direction": "i_owe",
             "counterparty_name": "Иван",
             "amount": "100.50",
-            "due_date": "2026-12-16",
             **options,
         },
     )
     assert response.status_code == 201
-    return response.json()["id"]
+    debt_id = response.json()["id"]
+    # Сценарии планировщика привязаны к фиксированным датам, включая переход на летнее время.
+    with SessionLocal.begin() as session:
+        debt = session.get(Debt, debt_id)
+        debt.created_at = datetime(2026, 1, 1, tzinfo=UTC)
+        debt.due_date = date.fromisoformat(due_date) if due_date else None
+    return debt_id
 
 
 def run(owner, now=NOW):

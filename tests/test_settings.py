@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from threading import Barrier
 from uuid import uuid4
 
@@ -153,19 +153,20 @@ def test_concurrent_partial_updates_create_missing_settings_once(client, owner):
 
 
 def test_reminders_use_saved_settings(client, owner):
+    tomorrow = datetime.now(UTC).date() + timedelta(days=1)
     response = client.post(
         "/api/v1/debts",
         json={
             "direction": "i_owe",
             "counterparty_name": "Иван",
             "amount": "100.50",
-            "due_date": "2026-12-16",
+            "due_date": tomorrow.isoformat(),
         },
     )
     assert response.status_code == 201
     assert client.patch(PATH, json={"due_reminders_enabled": False}).status_code == 200
 
-    now = datetime(2026, 12, 16, 12, tzinfo=UTC)
+    now = datetime.combine(tomorrow, time(12), tzinfo=UTC)
     with SessionLocal() as session:
         assert run_reminders(session, now, user_id=owner) == (0, 0)
 

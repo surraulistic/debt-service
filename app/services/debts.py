@@ -8,6 +8,7 @@ from app.errors import (
     DebtClosed,
     DebtNotFound,
     InvalidDebtAmount,
+    InvalidDueDate,
     InvalidRepaymentAmount,
     Unauthorized,
 )
@@ -79,6 +80,9 @@ def create_debt(session: Session, user_id: int, request: DebtCreate) -> DebtResp
     with session.begin():
         today = _require_owner_calendar(session, user_id).today
 
+        if request.due_date is not None and request.due_date < today:
+            raise InvalidDueDate
+
         debt = Debt(
             user_id=user_id,
             direction=request.direction,
@@ -107,7 +111,7 @@ def update_debt(
     session: Session, user_id: int, debt_id: int, request: DebtPatch
 ) -> DebtResponse:
     with session.begin():
-        today = _require_owner_calendar(session, user_id).today
+        calendar = _require_owner_calendar(session, user_id)
         debt = find_owned_debt(session, user_id, debt_id, for_update=True)
         if debt is None:
             raise DebtNotFound
@@ -115,13 +119,17 @@ def update_debt(
             raise DebtClosed
 
         changes = request.model_dump(exclude_unset=True)
+        if changes.get("due_date") is not None:
+            opened = debt.created_at.astimezone(ZoneInfo(calendar.timezone)).date()
+            if changes["due_date"] < opened:
+                raise InvalidDueDate
         if changes.get("remind_time"):
             changes["remind_time"] = time.fromisoformat(changes["remind_time"])
         if changes.get("comment") == "":
             changes["comment"] = None
         changes = {k: v for k, v in changes.items() if getattr(debt, k) != v}
         if not changes:
-            return debt_response(debt, today)
+            return debt_response(debt, calendar.today)
 
         now = datetime.now(UTC)
         if "initial_amount" in changes:
@@ -140,7 +148,7 @@ def update_debt(
         if debt.status == "closed" or REMINDER_FIELDS.intersection(changes):
             cancel_pending_reminders(session, debt.id)
         session.flush()
-        return debt_response(debt, today)
+        return debt_response(debt, calendar.today)
 
 
 def delete_debt(session: Session, user_id: int, debt_id: int) -> None:
