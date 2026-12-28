@@ -92,16 +92,27 @@ def test_partial_and_full_repayment(client, debt):
     assert [item["amount"] for item in items] == ["69.99", "30.51", "100.50"]
     assert items[1]["note"] == "На карту"
 
+    feed = client.get("/api/v1/notifications").json()
+    assert feed["unread_count"] == 2
+    latest, first = feed["items"]
+    for event in (latest, first):
+        assert event["event_type"] == "repayment_recorded"
+        assert event["debt_id"] == debt["id"]
+        assert debt["counterparty_name"] in event["title"]
+    assert "30,51 ₽" in first["body"] and "69,99 ₽" in first["body"]
+    assert "69,99 ₽" in latest["body"] and "Долг закрыт" in latest["body"]
 
-def test_partial_can_clear_overdue_balance(client, portfolio):
+
+def test_last_kopeck_requires_full_repayment(client, portfolio):
     url = f"{PATH}/{portfolio['Анна']}/repayments"
-    for amount, expected in [("199.99", "overdue"), ("0.01", "closed")]:
-        response = client.post(
-            url, json={"mode": "partial", "amount": amount, "repayment_date": TODAY}
-        )
-        assert response.status_code == 201
-        body = response.json()["debt"]
-        assert body["status"] == expected
+    partial = client.post(url, json={"amount": "199.99", "repayment_date": TODAY})
+    assert partial.json()["debt"]["status"] == "overdue"
+    rejected = client.post(url, json={"amount": "0.01", "repayment_date": TODAY})
+    assert rejected.status_code == 400
+    result = client.post(url, json={"mode": "full", "repayment_date": TODAY})
+    assert result.json()["repayment"]["amount"] == "0.01"
+    body = result.json()["debt"]
+    assert body["status"] == "closed"
     assert body["overdue_days"] == 0
     assert body["repaid_amount"] == "600.00"
 
@@ -109,7 +120,7 @@ def test_partial_can_clear_overdue_balance(client, portfolio):
 def test_invalid_amount_does_not_change_balance_or_history(client, debt):
     url = f"{PATH}/{debt['id']}"
     original = client.get(f"{url}/history").json()
-    for amount in (None, "0", -1, "100.51"):
+    for amount in (None, "0", -1, "100.50", "100.51"):
         response = client.post(
             f"{url}/repayments", json={"amount": amount, "repayment_date": TODAY}
         )
@@ -151,6 +162,7 @@ def test_repayment_requires_owner(client, portfolio):
     "payload, statuses, remaining, amounts",
     [
         ({"amount": "25.25"}, [201, 201], "50.00", ["25.25", "25.25"]),
+        ({"amount": "50.25"}, [201, 400], "50.25", ["50.25"]),
         ({"amount": "80.00"}, [201, 400], "20.50", ["80.00"]),
         ({"mode": "full"}, [201, 409], "0.00", ["100.50"]),
     ],
@@ -169,6 +181,7 @@ def test_concurrent_repayments(client, debt, payload, statuses, remaining, amoun
         requests = [pool.submit(repay) for _ in range(2)]
         assert sorted(req.result().status_code for req in requests) == statuses
 
+    assert client.get("/api/v1/notifications").json()["unread_count"] == len(amounts)
     assert client.get(url).json()["remaining_amount"] == remaining
     items = client.get(f"{url}/history").json()["items"]
     assert [item["amount"] for item in items if item["kind"] == "repayment"] == amounts

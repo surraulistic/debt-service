@@ -147,6 +147,11 @@ def delete(
 @router.post(
     "/{debt_id}/repayments",
     summary="Запись частичного или полного возврата",
+    description=(
+        "В режиме partial сумма должна быть положительной и меньше остатка. "
+        "В режиме full сервер возвращает весь остаток. "
+        "Каждый возврат добавляет событие repayment_recorded в ленту."
+    ),
     status_code=201,
     responses={
         400: {"model": ErrorResponse},
