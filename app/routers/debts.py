@@ -34,6 +34,7 @@ router = APIRouter(prefix="/debts", tags=["Debts"])
 @router.post(
     "",
     summary="Создание долга",
+    description="Срок можно не указывать или назначить начиная с сегодняшнего дня в часовом поясе владельца.",
     status_code=201,
     responses={
         401: {"model": ErrorResponse},
@@ -104,6 +105,7 @@ def get_detail(
 @router.patch(
     "/{debt_id}",
     summary="Редактирование долга",
+    description="Срок не может быть раньше дня открытия долга в часовом поясе владельца. Передайте null, чтобы снять срок.",
     responses={
         400: {"model": ErrorResponse},
         401: {"model": ErrorResponse},

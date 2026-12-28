@@ -24,6 +24,25 @@ def test_patch_preserves_omitted_fields(client, portfolio):
     assert client.patch(url, json={}).json() == updated
 
 
+def test_due_date_starts_on_owner_local_opening_day(client, portfolio):
+    debt_id = portfolio["Анна"]
+    url = f"{PATH}/{debt_id}"
+    with SessionLocal.begin() as session:
+        debt = session.get(Debt, debt_id)
+        debt.created_at = datetime(2025, 1, 1, 10, tzinfo=UTC)
+
+    original = client.get(url).json()
+    response = client.patch(url, json={"due_date": "2025-01-01", "comment": "Изменение"})
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+    assert response.json()["details"][0]["field"] == "due_date"
+    assert client.get(url).json() == original
+
+    response = client.patch(url, json={"due_date": "2025-01-02"})
+    assert response.status_code == 200
+    assert response.json()["status"] == "overdue"
+
+
 def test_set_and_clear_due_date(client, portfolio):
     url = f"{PATH}/{portfolio['Дарья']}"
     yesterday = client.get(f"{PATH}/{portfolio['Анна']}").json()["due_date"]
